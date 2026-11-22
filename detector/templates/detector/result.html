@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% block title %}Hasil deteksi{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-baseline justify-content-between mb-3">
+  <h1 class="h4 mb-0">Hasil deteksi</h1>
+  <a href="{% url 'detector:index' %}" class="link-secondary text-decoration-none small">Deteksi lagi</a>
+</div>
+
+<div class="card mb-4">
+  <div class="card-body p-3">
+    {% if detection.result_image %}
+      <img src="{{ detection.result_image.url }}" alt="Hasil deteksi"
+           class="img-fluid rounded w-100 d-block mx-auto" style="max-height: 60vh; object-fit: contain;">
+    {% else %}
+      <img src="{{ detection.image.url }}" alt="Foto yang diunggah"
+           class="img-fluid rounded w-100 d-block mx-auto" style="max-height: 60vh; object-fit: contain;">
+    {% endif %}
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-4">
+    <div class="card h-100"><div class="card-body">
+      <div class="text-secondary small">Jumlah lesi</div>
+      <div class="fs-3">{{ detection.lesion_count }}</div>
+    </div></div>
+  </div>
+  <div class="col-6 col-md-4">
+    <div class="card h-100"><div class="card-body">
+      <div class="text-secondary small">Jenis terdeteksi</div>
+      <div class="fs-3">{{ detection.summary|length }}</div>
+    </div></div>
+  </div>
+  <div class="col-12 col-md-4">
+    <div class="card h-100"><div class="card-body">
+      <div class="text-secondary small">Waktu inferensi</div>
+      <div class="fs-3">{{ detection.inference_ms }} <span class="fs-6 text-secondary">ms</span></div>
+    </div></div>
+  </div>
+</div>
+
+{% if detection.detections %}
+  <h2 class="h6 text-secondary text-uppercase mb-2">Rincian per jenis</h2>
+  <ul class="list-group list-group-flush mb-4">
+    {% for label, count in detection.summary %}
+      <li class="list-group-item d-flex justify-content-between px-0 bg-transparent">
+        <span>{{ label }}</span><span class="text-secondary">{{ count }}</span>
+      </li>
+    {% endfor %}
+  </ul>
+
+  <h2 class="h6 text-secondary text-uppercase mb-2">Semua deteksi</h2>
+  <div class="table-responsive">
+    <table class="table table-sm bbox-table">
+      <thead><tr><th>Jenis</th><th>Confidence</th><th>Bounding box</th></tr></thead>
+      <tbody>
+      {% for d in detection.detections %}
+        <tr>
+          <td>{{ d.label }}</td>
+          <td>{{ d.confidence }}</td>
+          <td class="text-secondary small">{{ d.bbox|join:", " }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  {% if model_ready %}
+    <div class="alert alert-secondary mb-0">
+      Tidak ada jerawat yang terdeteksi pada foto ini.
+    </div>
+  {% else %}
+    <div class="alert alert-warning mb-0">
+      Model belum terpasang, jadi tidak ada yang bisa dideteksi.
+      Letakkan file bobot di <code>ml/weights/best.pt</code> lalu unggah ulang.
+    </div>
+  {% endif %}
+{% endif %}
+{% endblock %}

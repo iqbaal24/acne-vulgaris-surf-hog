@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# Django
+db.sqlite3
+db.sqlite3-journal
+/staticfiles/
+
+# Uploaded and generated media (regenerated at runtime)
+/media/
+
+# Model weights: distributed via GitHub Release, never committed
+ml/weights/*
+!ml/weights/.gitkeep
+
+# Training data and runs (large, lives on Kaggle/Drive)
+ml_training/data/
+ml_training/runs/
+ml_training/*.ipynb_checkpoints/
+
+# Environment
+.env
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store

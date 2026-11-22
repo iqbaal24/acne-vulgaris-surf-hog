@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+
+{% block title %}Riwayat deteksi{% endblock %}
+
+{% block content %}
+<h1 class="h4 mb-4">Riwayat deteksi</h1>
+
+{% if detections %}
+  <ul class="list-group list-group-flush">
+    {% for d in detections %}
+      <li class="list-group-item px-0 bg-transparent d-flex align-items-center gap-3">
+        <img src="{{ d.image.url }}" alt="" width="56" height="56"
+             style="object-fit: cover; border-radius: 8px;">
+        <div class="flex-grow-1">
+          <a href="{% url 'detector:result' d.pk %}" class="text-decoration-none text-dark">
+            {{ d.lesion_count }} lesi terdeteksi
+          </a>
+          <div class="text-secondary small">
+            {{ d.created_at|date:"j M Y, H:i" }} &middot; {{ d.inference_ms }} ms
+          </div>
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p class="text-secondary">Belum ada deteksi. <a href="{% url 'detector:index' %}">Mulai dari sini</a>.</p>
+{% endif %}
+{% endblock %}

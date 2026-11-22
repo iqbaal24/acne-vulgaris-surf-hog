@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1 class="h4 mb-1">Unggah foto wajah</h1>
+<p class="text-secondary mb-4">
+  Sistem akan menandai area jerawat dan menyebutkan jenisnya.
+</p>
+
+{% if not model_ready %}
+  <div class="alert alert-warning">
+    Model belum terpasang. Unggahan tetap tersimpan, tetapi hasil deteksi akan kosong.
+    Letakkan file bobot di <code>ml/weights/best.pt</code>.
+  </div>
+{% endif %}
+
+<div class="card">
+  <div class="card-body p-4">
+    <form method="post" enctype="multipart/form-data" novalidate>
+      {% csrf_token %}
+
+      {% if form.non_field_errors %}
+        <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+      {% endif %}
+
+      <div class="mb-3">
+        <label for="{{ form.image.id_for_label }}" class="form-label">{{ form.image.label }}</label>
+        <input type="file" name="{{ form.image.html_name }}" id="{{ form.image.id_for_label }}"
+               class="form-control {% if form.image.errors %}is-invalid{% endif %}"
+               accept="image/jpeg,image/png,image/webp" required>
+        {% if form.image.errors %}
+          <div class="invalid-feedback d-block">{{ form.image.errors.0 }}</div>
+        {% endif %}
+        <div class="drop-hint mt-1">{{ form.image.help_text }}</div>
+      </div>
+
+      <button type="submit" class="btn btn-dark px-4" id="submit-btn">Deteksi</button>
+      <span class="text-secondary small ms-2 d-none" id="loading-hint">Memproses…</span>
+    </form>
+  </div>
+</div>
+
+<script>
+  document.querySelector("form").addEventListener("submit", function () {
+    var btn = document.getElementById("submit-btn");
+    btn.disabled = true;
+    btn.textContent = "Memproses…";
+    document.getElementById("loading-hint").classList.remove("d-none");
+  });
+</script>
+{% endblock %}

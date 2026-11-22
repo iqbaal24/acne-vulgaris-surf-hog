@@ -1,0 +1,8 @@
+# Web app (enough to run the site without the model)
+Django>=5.2,<6.0
+Pillow>=11.0
+
+# Inference (install after the first weights are available; pulls in torch)
+# ultralytics>=8.3
+# opencv-python-headless>=4.10
+# numpy>=1.26
