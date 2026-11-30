@@ -1,0 +1,56 @@
+{
+  "feature_set": "extension",
+  "interpolation": "lanczos3",
+  "cellsize": 32,
+  "kernel": "polynomial",
+  "features": 110,
+  "seconds": 0.6,
+  "train_accuracy": 96.33,
+  "test_accuracy": 72.67,
+  "confusion_matrix": [
+    [
+      100,
+      0,
+      0
+    ],
+    [
+      11,
+      52,
+      37
+    ],
+    [
+      0,
+      34,
+      66
+    ]
+  ],
+  "per_class": {
+    "non-acne": {
+      "precision": 90.09,
+      "recall": 100.0,
+      "f1": 94.79,
+      "support": 100
+    },
+    "papule": {
+      "precision": 60.47,
+      "recall": 52.0,
+      "f1": 55.91,
+      "support": 100
+    },
+    "pustule": {
+      "precision": 64.08,
+      "recall": 66.0,
+      "f1": 65.02,
+      "support": 100
+    }
+  },
+  "cv_mean": 74.6,
+  "cv_std": 1.25,
+  "cv_folds": [
+    73.0,
+    75.0,
+    73.67,
+    74.67,
+    76.67
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "samples": 300,
+  "interpolation": "lanczos3",
+  "cellsize": 32,
+  "surf": {
+    "mean": 0.7004,
+    "std": 0.3586
+  },
+  "hog": {
+    "mean": 0.7415,
+    "std": 0.3493
+  }
+}
