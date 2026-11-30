@@ -13,14 +13,22 @@ db.sqlite3-journal
 # Uploaded and generated media (regenerated at runtime)
 /media/
 
-# Model weights: distributed via GitHub Release, never committed
+# Model bundle: produced by ml_training/train_svm.py, never committed
 ml/weights/*
 !ml/weights/.gitkeep
 
-# Training data and runs (large, lives on Kaggle/Drive)
+# Dataset archives (large, downloaded separately)
+archive.zip
+*.zip
+
+# Training data (thousands of images, downloaded separately)
 ml_training/data/
 ml_training/runs/
 ml_training/*.ipynb_checkpoints/
+ml_training/*.log
+ml_training/*.png
+ml_training/probe_*.py
+ml_training/diagnose.py
 
 # Environment
 .env
