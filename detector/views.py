@@ -30,6 +30,7 @@ def index(request):
             detection.binary_label = result.binary_label
             detection.binary_confidence = result.binary_confidence
             detection.roi = result.roi or []
+            detection.regions = result.regions or []
             detection.keypoints = result.keypoints
             detection.strongest = result.strongest
             detection.inference_ms = elapsed_ms

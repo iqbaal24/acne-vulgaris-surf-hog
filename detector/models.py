@@ -32,6 +32,9 @@ class Detection(models.Model):
     keypoints = models.PositiveIntegerField(default=0)
     strongest = models.FloatField(default=0.0)
 
+    # Class-activation markers drawn on the photo, in a 512-px canvas.
+    regions = models.JSONField(default=list, blank=True)
+
     inference_ms = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -70,3 +73,19 @@ class Detection(models.Model):
             for label, value in (self.probabilities or {}).items()
         ]
         return sorted(rows, key=lambda row: row[1], reverse=True)
+
+    @property
+    def marker_color(self):
+        """Hex colour for this detection's markers, matching the drawn circles."""
+        from ml import cam
+
+        red, green, blue = cam.marker_color(
+            cam.marker_key(self.label, self.binary_label)
+        )
+        return f"#{red:02x}{green:02x}{blue:02x}"
+
+    @property
+    def marker_label(self):
+        from ml import cam
+
+        return cam.marker_label(cam.marker_key(self.label, self.binary_label))

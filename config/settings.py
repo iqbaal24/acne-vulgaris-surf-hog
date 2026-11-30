@@ -145,3 +145,8 @@ ML_WEIGHTS_DIR = BASE_DIR / "ml" / "weights"
 ML_WEIGHTS_FILENAME = os.environ.get("ML_WEIGHTS_FILENAME", "svm_surf_hog.joblib")
 ML_RESULTS_DIR = BASE_DIR / "ml_training" / "results"
 ML_TRAINING_DIR = BASE_DIR / "ml_training"
+
+# Class-activation overlay: linear probe over MobileNetV2 conv features, plus the
+# copy of the backbone that exposes the 7x7x1280 map.
+ML_CAM_BUNDLE = BASE_DIR / "ml" / "weights" / "svm_cam.joblib"
+ML_CAM_CONV_MODEL = BASE_DIR / "ml" / "weights" / "mobilenetv2-conv.onnx"

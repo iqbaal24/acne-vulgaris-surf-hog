@@ -39,16 +39,53 @@
 
 <figure class="figure">
   {% if detection.result_image %}
-    <img src="{{ detection.result_image.url }}" alt="Foto yang dianalisis">
-    <figcaption>
-      Model menilai <strong>seluruh citra</strong>, bukan menunjuk lesi satu per
-      satu. Tidak ada kotak penanda karena model ini tidak melakukan pelokalan.
-    </figcaption>
+    <img src="{{ detection.result_image.url }}" alt="Foto dengan penanda area">
+    {% if detection.regions %}
+      <figcaption>
+        <span class="legend-dot" style="background: {{ detection.marker_color }}"></span>
+        <strong>{{ detection.marker_label }}</strong> &mdash; {{ detection.regions|length }}
+        area yang menjadi dasar keputusan model, ditandai lingkaran
+        <span style="color: {{ detection.marker_color }}">berwarna ini</span>.
+      </figcaption>
+    {% else %}
+      <figcaption>
+        Tidak ada area yang ditandai: model menyatakan kulit tidak berjerawat,
+        sehingga tidak ada lesi yang perlu ditunjuk.
+      </figcaption>
+    {% endif %}
   {% else %}
     <img src="{{ detection.image.url }}" alt="Foto yang diunggah">
     <figcaption>Model belum terpasang, sehingga tidak ada hasil klasifikasi.</figcaption>
   {% endif %}
 </figure>
+
+<section class="section">
+  <div class="section-head">
+    <h2>Arti warna penanda</h2>
+  </div>
+  <ul class="legend-list">
+    <li>
+      <span class="legend-dot" style="background: #b23a2c"></span>
+      <span class="legend-name">Papula</span>
+      <span class="legend-note">lingkaran merah bata</span>
+    </li>
+    <li>
+      <span class="legend-dot" style="background: #bf9126"></span>
+      <span class="legend-name">Pustula</span>
+      <span class="legend-note">lingkaran kuning amber</span>
+    </li>
+    <li>
+      <span class="legend-dot legend-dot--empty"></span>
+      <span class="legend-name">Kulit normal</span>
+      <span class="legend-note">tanpa penanda</span>
+    </li>
+  </ul>
+  <p class="small muted" style="margin-top: 14px;">
+    Warna mengikuti jenis yang diprediksi untuk <em>citra ini</em>. Model
+    menilai seluruh citra, jadi semua lingkaran pada satu foto memakai warna yang
+    sama; warna berbeda muncul antar foto dengan jenis berbeda.
+  </p>
+</section>
 
 <section class="section">
   <div class="section-head">

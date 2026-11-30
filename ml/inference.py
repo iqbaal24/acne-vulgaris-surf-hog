@@ -22,9 +22,9 @@ from pathlib import Path
 import joblib
 import numpy as np
 from django.conf import settings
-from PIL import Image, ImageDraw
+from PIL import Image
 
-from . import features, labels
+from . import cam, features, labels
 
 
 @dataclass
@@ -41,7 +41,9 @@ class Prediction:
     binary_confidence: float = 0.0
     # True when papule and pustule are too close to call.
     undetermined: bool = False
-    # Bytes of the annotated image (ROI box drawn), or None to show the upload.
+    # Class-activation regions the model based its decision on.
+    regions: list = field(default_factory=list)
+    # Bytes of the annotated image (markers drawn), or None to show the upload.
     annotated_image: io.BytesIO | None = None
 
 
@@ -70,11 +72,56 @@ def reset_bundle() -> None:
     _bundle = None
 
 
+_cam_model = None
+
+
+def cam_available() -> bool:
+    return settings.ML_CAM_BUNDLE.is_file() and settings.ML_CAM_CONV_MODEL.is_file()
+
+
+def load_cam():
+    """Load the class-activation probe once per process."""
+    global _cam_model
+    if _cam_model is None:
+        _cam_model = cam.CamModel(settings.ML_CAM_BUNDLE, settings.ML_CAM_CONV_MODEL)
+    return _cam_model
+
+
+def reset_cam() -> None:
+    global _cam_model
+    _cam_model = None
+
+
+def evidence_regions(image_path: str | Path, label: str) -> list[dict]:
+    """Regions that pushed the model towards `label`, in a 512-px canvas.
+
+    Only meaningful for an acne verdict: when the model says the skin is clear
+    there is no lesion to point at, so no markers are produced.
+    """
+    if label not in ("acne", "papule", "pustule") or not cam_available():
+        return []
+
+    try:
+        model = load_cam()
+        with Image.open(image_path) as source:
+            canvas = source.convert("RGB").resize((cam.DETECT_SIZE, cam.DETECT_SIZE))
+        return model.regions(cam.preprocess_for_cnn(canvas), cam.DETECT_SIZE)
+    except (OSError, ValueError, KeyError):
+        # A missing or unreadable bundle must not break the upload flow.
+        return []
+
+
 # Below this share of the top class, papule and pustule are reported as
 # "undetermined" rather than forced into one of them. Measured on the held-out
 # split: the two classes are not separable (confusion is symmetric), so a
 # confident answer there would be a made-up one.
 UNDETERMINED_MARGIN = 0.60
+
+# Conditional margin for naming a type once acne is confirmed: of the acne
+# probability mass, the winning type must hold this share. Measured conditional
+# probabilities on the test split sit between 0.34 and 0.59, so only a decisive
+# few clear this bar and the rest fall back to the neutral acne marker.
+TYPE_MARGIN = 0.55
 
 
 def _binary_from(bundle, probabilities: dict) -> tuple[str, float]:
@@ -133,18 +180,32 @@ def predict(image_path: str | Path, mode: str = "three") -> Prediction:
     undetermined = False
     binary_label, binary_confidence = _binary_from(bundle, proba_map)
 
-    if mode == "binary":
-        label = binary_label
+    # The binary decision gates everything: it is the reliable one. The
+    # three-class output only decides whether a type can be named.
+    if binary_confidence < UNDETERMINED_MARGIN:
+        label = "undetermined"
         confidence = binary_confidence
-    elif top_label in ("papule", "pustule") and top_confidence < UNDETERMINED_MARGIN:
-        label = "undetermined"
         undetermined = True
-
-    # A binary call at 52% is a coin flip dressed as a verdict. Same rule as the
-    # three-class case: below the margin, say so instead of picking a side.
-    if mode == "binary" and binary_confidence < UNDETERMINED_MARGIN:
-        label = "undetermined"
-        undetermined = True
+    elif binary_label == "non-acne":
+        label = "non-acne"
+        confidence = binary_confidence
+    elif mode == "binary":
+        label = "acne"
+        confidence = binary_confidence
+    else:
+        # Acne is confirmed. Name the type only if the acne probability mass is
+        # decisive between papule and pustule; otherwise stay neutral, because
+        # a coin flip coloured red or amber is still a coin flip.
+        papule = proba_map.get("papule", 0.0)
+        pustule = proba_map.get("pustule", 0.0)
+        total = papule + pustule
+        share = papule / total if total > 0 else 0.5
+        if max(share, 1.0 - share) >= TYPE_MARGIN:
+            label = "papule" if share > 0.5 else "pustule"
+            confidence = max(share, 1.0 - share)
+        else:
+            label = "acne"
+            confidence = binary_confidence
 
     # Map the ROI from the working canvas back to the upload.
     roi = None
@@ -161,6 +222,8 @@ def predict(image_path: str | Path, mode: str = "three") -> Prediction:
             round(y2 * scale_y),
         ]
 
+    regions = evidence_regions(image_path, label)
+
     return Prediction(
         label=label,
         confidence=confidence,
@@ -171,40 +234,8 @@ def predict(image_path: str | Path, mode: str = "three") -> Prediction:
         binary_label=binary_label,
         binary_confidence=float(binary_confidence),
         undetermined=undetermined,
-        annotated_image=annotate(image_path, roi, label, confidence),
+        regions=regions,
+        annotated_image=cam.render_with_markers(
+            image_path, regions, label, confidence, binary_label
+        ),
     )
-
-
-def annotate(image_path: str | Path, roi: list | None, label: str,
-             confidence: float) -> io.BytesIO:
-    """Stamp the verdict on the photo.
-
-    No box is drawn. The classifier answers one question about the whole image
-    ("is this acne, and which type"), and it does not localise individual
-    lesions. The ROI box that used to be drawn here was the SURF anchor
-    keypoint - the strongest Hessian blob in the frame - which on a face is
-    usually a nostril edge, jaw shadow or hairline rather than a lesion. Drawing
-    it made the app point at clear skin, so it is gone: a pointer that is wrong
-    most of the time is worse than no pointer.
-    """
-    with Image.open(image_path) as source:
-        image = source.convert("RGB")
-
-    draw = ImageDraw.Draw(image)
-    accent = (120, 116, 108) if label == "undetermined" else (
-        (176, 58, 58) if label != "non-acne" else (58, 108, 88)
-    )
-
-    caption = f"{labels.display_name(label)} {confidence * 100:.0f}%"
-    padding = max(6, int(min(image.size) * 0.012))
-    text_width = draw.textlength(caption)
-    draw.rectangle(
-        [8, 8, 8 + text_width + padding * 2, 8 + 14 + padding * 2],
-        fill=accent,
-    )
-    draw.text((8 + padding, 8 + padding), caption, fill=(255, 255, 255))
-
-    buffer = io.BytesIO()
-    image.save(buffer, format="JPEG", quality=90)
-    buffer.seek(0)
-    return buffer

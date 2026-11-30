@@ -1,0 +1,26 @@
+{
+  "probe": "LinearSVC on MobileNetV2 pooled conv features (for CAM)",
+  "test_accuracy": 83.61,
+  "confusion_matrix": [
+    [
+      42,
+      1,
+      1
+    ],
+    [
+      1,
+      5,
+      2
+    ],
+    [
+      0,
+      5,
+      4
+    ]
+  ],
+  "classes": [
+    "non-acne",
+    "papule",
+    "pustule"
+  ]
+}

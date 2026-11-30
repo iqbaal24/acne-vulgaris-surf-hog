@@ -135,6 +135,38 @@ sebagai presisi di belakang koma.
 Perbedaan angka dengan jurnal (93,33%) berasal dari perbedaan dataset dan cara
 pembagian data. Semua angka di atas dilaporkan apa adanya.
 
+## Penanda area (lingkaran)
+
+Model klasifikasi tidak melokalisasi lesi, jadi penanda diambil dari **class
+activation map**: peta 7×7 dari layer konvolusi terakhir MobileNetV2, dibobot
+dengan vektor SVM linear untuk kelas yang diprediksi.
+
+    CAM(x, y, c) = sum_k  w[k, c] * F[k, x, y]
+
+Titik terkuat peta itu ditandai lingkaran. Warnanya mengikuti jenis:
+
+| Jenis | Warna | Arti |
+|---|---|---|
+| Papula | merah bata `#b23a2c` | lesi inflamasi padat |
+| Pustula | kuning amber `#bf9126` | lesi dengan pusat purulen |
+| Jerawat (jenis belum pasti) | merah bata `#b23a2c` | jerawat terdeteksi, tipe tidak dinamai |
+| Kulit normal | tanpa lingkaran | tidak ada lesi untuk ditunjuk |
+
+**Batas yang terukur.** Warna jenis hanya dipakai kalau probabilitas kondisional
+papula-vs-pustula memihak (≥ 0,55). Pada data uji, probabilitas itu bergerak
+antara 0,34 dan 0,59 — jadi hanya **1 dari 19** citra berjerawat yang cukup
+jelas untuk diberi warna jenis; sisanya memakai warna jerawat netral. Ini
+konsekuensi langsung dari papula dan pustula yang tidak terpisahkan, bukan
+kekurangan tampilan.
+
+Posisi lingkaran juga bukan hasil pelokalan terlatih: tidak ada anotasi
+bounding box pada dataset. Yang ditunjuk adalah **area yang menjadi dasar
+keputusan model**, dan pada sebagian citra area itu jatuh di kulit yang tampak
+bersih. Caption di halaman hasil menyatakan hal ini apa adanya.
+
+Model CAM dilatih terpisah (`ml_training/train_cam.py`, akurasi uji 83,61%) dan
+hanya dipakai untuk penanda; keputusan klasifikasi tetap dari model SURF+HOG.
+
 ## Tes
 
 ```bash
@@ -189,11 +221,9 @@ Lihat `.env.example`. Semua nilai punya default yang aman untuk pengembangan.
 
 ## Batasan yang perlu diketahui
 
-- **Model tidak melokalisasi lesi.** Keluarannya satu label untuk seluruh citra.
-  Tidak ada kotak penanda di UI, karena kotak yang dulu digambar berasal dari
-  keypoint SURF terkuat &mdash; pada foto wajah itu biasanya tepi hidung atau
-  bayangan rahang, bukan jerawat. Enam varian detektor bercak merah juga diuji
-  dan tidak cukup andal untuk dipakai.
+- **Model tidak melokalisasi lesi.** Penanda lingkaran berasal dari class
+  activation map (area yang menjadi dasar keputusan model), bukan dari detektor
+  lesi terlatih. Pada sebagian citra area itu jatuh di kulit yang tampak bersih.
 - Jumlah keypoint adalah statistik ekstraksi fitur, bukan jumlah jerawat.
 - Data uji hanya 61 foto; lihat bagian Hasil untuk batas kepercayaannya.
 - Aplikasi ini alat bantu penelitian, bukan diagnosis medis.

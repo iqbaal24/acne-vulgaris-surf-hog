@@ -363,6 +363,42 @@ input[type="file"] { display: none; }
 
 .metrics dd small { font-size: 0.8rem; color: var(--muted); }
 
+/* ---------- marker legend ---------- */
+
+.legend-dot {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  vertical-align: middle;
+  margin-right: 7px;
+}
+
+.legend-dot--empty {
+  border: 1px solid var(--line-strong);
+  background: transparent;
+}
+
+.legend-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.legend-list li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.94rem;
+}
+
+.legend-list li:first-child { border-top: 1px solid var(--line); }
+
+.legend-name { flex: 0 0 130px; }
+.legend-note { color: var(--muted); font-size: 0.86rem; }
+
 /* ---------- tables ---------- */
 
 .table-wrap { overflow-x: auto; }
