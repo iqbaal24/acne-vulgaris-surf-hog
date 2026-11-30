@@ -39,14 +39,14 @@
 
 <figure class="figure">
   {% if detection.result_image %}
-    <img src="{{ detection.result_image.url }}" alt="Foto dengan region of interest">
+    <img src="{{ detection.result_image.url }}" alt="Foto yang dianalisis">
     <figcaption>
-      Kotak menandai region of interest yang dibentuk dari keypoint SURF terkuat
-      pada skala halus.
+      Model menilai <strong>seluruh citra</strong>, bukan menunjuk lesi satu per
+      satu. Tidak ada kotak penanda karena model ini tidak melakukan pelokalan.
     </figcaption>
   {% else %}
     <img src="{{ detection.image.url }}" alt="Foto yang diunggah">
-    <figcaption>Model belum terpasang, sehingga tidak ada region of interest.</figcaption>
+    <figcaption>Model belum terpasang, sehingga tidak ada hasil klasifikasi.</figcaption>
   {% endif %}
 </figure>
 
@@ -92,20 +92,19 @@
       <dd>{{ detection.strongest|floatformat:0 }}</dd>
     </div>
     <div>
-      <dt>Region of interest</dt>
-      <dd>
-        {% if detection.roi %}
-          <span class="small">{{ detection.roi.0 }},{{ detection.roi.1 }} &rarr; {{ detection.roi.2 }},{{ detection.roi.3 }}</span>
-        {% else %}
-          <span class="small muted">&mdash;</span>
-        {% endif %}
-      </dd>
-    </div>
-    <div>
       <dt>Waktu inferensi</dt>
       <dd>{{ detection.inference_ms }} <small>ms</small></dd>
     </div>
+    <div>
+      <dt>Cakupan analisis</dt>
+      <dd><span class="small">seluruh citra</span></dd>
+    </div>
   </dl>
+  <p class="small muted" style="margin-top: 12px;">
+    Jumlah keypoint adalah statistik ekstraksi fitur, bukan jumlah jerawat.
+    SURF memilih titik dengan kontras Hessian tertinggi, yang pada foto wajah
+    bisa berupa tepi hidung, bayangan rahang, atau garis rambut.
+  </p>
 </section>
 
 <section class="section">

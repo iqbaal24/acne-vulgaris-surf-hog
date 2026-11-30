@@ -17,7 +17,8 @@ satu citra selesai dalam ratusan milidetik di CPU.
 citra RGB
   → grayscale + resize 256×256 (bicubic | bilinear | lanczos3)
   → SURF: keypoint dari determinan Hessian, ambang det(H) ≥ 1000
-  → ROI: kotak di sekitar keypoint terkuat pada skala halus
+  → ROI: kotak di sekitar keypoint terkuat pada skala halus (hanya untuk
+    menghitung fitur; model tidak melokalisasi lesi)
   → HOG: ROI dinormalisasi 64×64, 9 bin orientasi, cellsize 4 | 8 | 16 | 32
   → fusi fitur SURF (64) + HOG (+ ringkasan warna ROI)
   → SVM: kernel linear | polynomial | RBF
@@ -122,7 +123,9 @@ dari satu berkas per foto dan dibagi per foto. Hasilnya 244 foto latih dan
   arah.
 - Karena itu aplikasi memakai dua keputusan: jerawat/tidak sebagai keputusan
   utama, dan nama jenis lesi hanya ditampilkan saat model benar-benar yakin
-  (ambang 60%). Di bawah ambang itu hasilnya "jenis belum pasti".
+  (ambang 60%). Di bawah ambang itu hasilnya "belum dapat dipastikan" — aturan
+  yang sama berlaku untuk mode dua kelas. Pada data uji, abstain terjadi 4 kali
+  dari 61, dan akurasi pada 57 foto yang diputuskan naik dari 90,16% ke 93,0%.
 
 **Batas kepercayaan.** Data uji hanya 61 foto. Satu kesalahan menggeser akurasi
 ±1,6 poin, dan untuk kelas papula/pustula ±11 poin. Cross-validation 5-fold pada
@@ -153,7 +156,8 @@ predict(image_path, mode="binary") -> Prediction(
     binary_label="acne",                  # keputusan utama, akurasi uji 86,89%
     binary_confidence=0.96,
     undetermined=False,                   # True saat papula/pustula terlalu dekat
-    roi=[x1, y1, x2, y2],                 # koordinat citra asli
+    roi=[x1, y1, x2, y2],                 # koordinat citra asli (diagnostik,
+                                          # TIDAK digambar di UI)
     keypoints=184,
     strongest=152161.0,
     annotated_image=BytesIO | None,
@@ -182,6 +186,16 @@ Lihat `.env.example`. Semua nilai punya default yang aman untuk pengembangan.
   sehingga detektor dan deskriptornya diimplementasikan ulang dengan NumPy pada
   `ml/surf.py` (filter kotak pada integral image, ambang det(H) ≥ 1000 seperti
   jurnal).
+
+## Batasan yang perlu diketahui
+
+- **Model tidak melokalisasi lesi.** Keluarannya satu label untuk seluruh citra.
+  Tidak ada kotak penanda di UI, karena kotak yang dulu digambar berasal dari
+  keypoint SURF terkuat &mdash; pada foto wajah itu biasanya tepi hidung atau
+  bayangan rahang, bukan jerawat. Enam varian detektor bercak merah juga diuji
+  dan tidak cukup andal untuk dipakai.
+- Jumlah keypoint adalah statistik ekstraksi fitur, bukan jumlah jerawat.
+- Data uji hanya 61 foto; lihat bagian Hasil untuk batas kepercayaannya.
 - Aplikasi ini alat bantu penelitian, bukan diagnosis medis.
 - `ml/weights/mobilenetv2-7.onnx` (14 MB) hanya dipakai oleh skrip pembanding
   `train_cnn.py`; aplikasi web tidak membutuhkannya.

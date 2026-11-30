@@ -67,8 +67,8 @@
     <li><strong>Praproses.</strong> Citra RGB dikonversi ke grayscale lalu
       di-resize 256&times;256 dengan interpolasi Lanczos3.</li>
     <li><strong>SURF.</strong> Kandidat keypoint diambil dari determinan Hessian
-      dengan ambang det(H) &ge; 1000; keypoint terkuat pada skala halus menjadi
-      pusat region of interest.</li>
+      dengan ambang det(H) &ge; 1000. Keypoint terkuat pada skala halus dipakai
+      sebagai pusat perhitungan fitur &mdash; bukan sebagai lokasi jerawat.</li>
     <li><strong>HOG.</strong> ROI dinormalisasi ke 64&times;64 piksel, gradien
       dihitung dan dikelompokkan ke 9 bin orientasi dengan cellsize 8&times;8.</li>
     <li><strong>SVM.</strong> Fitur SURF (64), HOG, dan ringkasan warna ROI

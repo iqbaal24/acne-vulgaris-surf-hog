@@ -10,7 +10,7 @@ DISPLAY_NAMES = {
     "non-acne": "Kulit normal",
     "papule": "Papula",
     "pustule": "Pustula",
-    "undetermined": "Jenis belum pasti",
+    "undetermined": "Belum dapat dipastikan",
     "acne": "Jerawat terdeteksi",
 }
 
@@ -18,9 +18,9 @@ DESCRIPTIONS = {
     "non-acne": "Tidak ditemukan lesi inflamasi pada area yang dianalisis.",
     "papule": "Benjolan inflamasi padat berukuran kecil tanpa nanah.",
     "pustule": "Lesi inflamasi dengan akumulasi material purulen (nanah).",
-    "undetermined": "Jerawat terdeteksi, tetapi model tidak dapat memastikan "
-                    "apakah lesinya papula atau pustula. Kedua kelas ini "
-                    "memiliki karakteristik visual yang sangat berdekatan.",
+    "undetermined": "Model tidak dapat mengambil keputusan yang cukup yakin pada "
+                    "citra ini. Hasil seperti ini lebih baik dilaporkan apa "
+                    "adanya daripada memilih kelas yang probabilitasnya tipis.",
     "acne": "Terdapat lesi inflamasi pada area yang dianalisis.",
 }
 
@@ -53,7 +53,7 @@ def advice(label: str) -> str:
     if label == "acne":
         return ADVICE.get("papule", "")
     if label == "undetermined":
-        return ("Karena jenis lesi belum dapat dipastikan, hindari memilih terapi "
-                "sendiri. Pemeriksaan dokter kulit diperlukan untuk menentukan "
-                "apakah lesi bersifat papula atau pustula.")
+        return ("Model belum cukup yakin pada citra ini. Ambil foto ulang dengan "
+                "pencahayaan merata dan jarak lebih dekat ke area yang "
+                "dikhawatirkan, lalu periksa kembali.")
     return ADVICE.get(label, "")

@@ -140,6 +140,12 @@ def predict(image_path: str | Path, mode: str = "three") -> Prediction:
         label = "undetermined"
         undetermined = True
 
+    # A binary call at 52% is a coin flip dressed as a verdict. Same rule as the
+    # three-class case: below the margin, say so instead of picking a side.
+    if mode == "binary" and binary_confidence < UNDETERMINED_MARGIN:
+        label = "undetermined"
+        undetermined = True
+
     # Map the ROI from the working canvas back to the upload.
     roi = None
     with Image.open(image_path) as original:
@@ -171,7 +177,16 @@ def predict(image_path: str | Path, mode: str = "three") -> Prediction:
 
 def annotate(image_path: str | Path, roi: list | None, label: str,
              confidence: float) -> io.BytesIO:
-    """Draw the ROI box and the predicted class on the uploaded photo."""
+    """Stamp the verdict on the photo.
+
+    No box is drawn. The classifier answers one question about the whole image
+    ("is this acne, and which type"), and it does not localise individual
+    lesions. The ROI box that used to be drawn here was the SURF anchor
+    keypoint - the strongest Hessian blob in the frame - which on a face is
+    usually a nostril edge, jaw shadow or hairline rather than a lesion. Drawing
+    it made the app point at clear skin, so it is gone: a pointer that is wrong
+    most of the time is worse than no pointer.
+    """
     with Image.open(image_path) as source:
         image = source.convert("RGB")
 
@@ -179,10 +194,6 @@ def annotate(image_path: str | Path, roi: list | None, label: str,
     accent = (120, 116, 108) if label == "undetermined" else (
         (176, 58, 58) if label != "non-acne" else (58, 108, 88)
     )
-
-    if roi:
-        x1, y1, x2, y2 = roi
-        draw.rectangle([x1, y1, x2, y2], outline=accent, width=3)
 
     caption = f"{labels.display_name(label)} {confidence * 100:.0f}%"
     padding = max(6, int(min(image.size) * 0.012))
