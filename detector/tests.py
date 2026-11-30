@@ -49,7 +49,8 @@ class UploadFlowTests(TestCase):
         self.assertEqual(response.status_code, 302)
 
         detection = Detection.objects.get()
-        self.assertIn(detection.label, labels.CLASSES)
+        self.assertIn(detection.label,
+                      labels.CLASSES + ["undetermined", "acne"])
         self.assertGreaterEqual(detection.confidence, 0.0)
         self.assertLessEqual(detection.confidence, 1.0)
         self.assertEqual(
@@ -62,7 +63,8 @@ class UploadFlowTests(TestCase):
         response = self.client.get(reverse("detector:result", args=[detection.pk]))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Hasil klasifikasi")
-        self.assertContains(response, "Probabilitas per kelas")
+        self.assertContains(response, "Keputusan utama")
+        self.assertContains(response, "Jenis lesi")
 
     def test_rejects_wrong_extension(self):
         bad = SimpleUploadedFile("notes.txt", b"hello", content_type="text/plain")

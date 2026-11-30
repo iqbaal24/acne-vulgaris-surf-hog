@@ -12,9 +12,30 @@
   {% else %}
     <span class="tag clear">Tidak berjerawat</span>
   {% endif %}
-  <span class="muted small">keyakinan {{ detection.confidence_percent }}%</span>
+  <span class="muted small">
+    mode {% if detection.mode == "binary" %}dua kelas{% else %}tiga kelas{% endif %}
+  </span>
 </div>
 <p class="lede">{{ description }}</p>
+
+<section class="section">
+  <div class="section-head">
+    <h2>Keputusan utama</h2>
+    <span class="hint">akurasi uji 96,33%</span>
+  </div>
+  <ul class="rows">
+    <li>
+      <span class="name">Ada jerawat</span>
+      <span class="bar lead"><i style="width: {{ detection.binary_confidence_percent }}%"></i></span>
+      <span class="value">{{ detection.binary_confidence_percent }}%</span>
+    </li>
+  </ul>
+  {% if not detection.is_acne %}
+    <p class="small muted" style="margin-top: 12px;">
+      Model menyatakan tidak ada lesi inflamasi pada area yang dianalisis.
+    </p>
+  {% endif %}
+</section>
 
 <figure class="figure">
   {% if detection.result_image %}
@@ -31,8 +52,10 @@
 
 <section class="section">
   <div class="section-head">
-    <h2>Probabilitas per kelas</h2>
-    <span class="hint">keluaran SVM</span>
+    <h2>Jenis lesi</h2>
+    <span class="hint">
+      {% if detection.type_confident %}terklasifikasi{% else %}belum dapat dipastikan{% endif %}
+    </span>
   </div>
   <ul class="rows">
     {% for name, percent in detection.ranked_probabilities %}
@@ -45,10 +68,11 @@
       <li><span class="muted">Model belum terpasang, sehingga tidak ada probabilitas kelas.</span></li>
     {% endfor %}
   </ul>
-  {% if detection.confidence_percent < 60 %}
+  {% if not detection.type_confident %}
     <p class="small muted" style="margin-top: 14px;">
-      Dua kelas teratas berdekatan. Pada kondisi ini model belum dapat
-      membedakan kelas dengan yakin &mdash; lihat catatan dataset pada halaman
+      Papula dan pustula memiliki karakteristik visual yang sangat berdekatan
+      pada dataset ini, sehingga model melaporkan hasil apa adanya daripada
+      memaksakan salah satu kelas. Rincian ada di halaman
       <a href="{% url 'detector:research' %}">Penelitian</a>.
     </p>
   {% endif %}

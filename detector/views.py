@@ -17,15 +17,18 @@ def index(request):
         form = ImageUploadForm(request.POST, request.FILES)
         if form.is_valid():
             detection = Detection(image=form.cleaned_data["image"])
+            detection.mode = form.cleaned_data["mode"]
             detection.save()
 
             started = time.perf_counter()
-            result = predict(detection.image.path)
+            result = predict(detection.image.path, mode=detection.mode)
             elapsed_ms = int((time.perf_counter() - started) * 1000)
 
             detection.label = result.label
             detection.confidence = result.confidence
             detection.probabilities = result.probabilities
+            detection.binary_label = result.binary_label
+            detection.binary_confidence = result.binary_confidence
             detection.roi = result.roi or []
             detection.keypoints = result.keypoints
             detection.strongest = result.strongest
@@ -69,7 +72,7 @@ def result(request, pk):
 def history(request):
     detections = Detection.objects.all()[:50]
     total = Detection.objects.count()
-    acne_count = Detection.objects.exclude(label="non-acne").count()
+    acne_count = Detection.objects.filter(binary_label="acne").count()
     return render(
         request,
         "detector/history.html",
@@ -97,6 +100,7 @@ def research(request):
     grid = _load_json("grid.json")
     best = _load_json("best.json")
     similarity = _load_json("similarity.json")
+    cnn = _load_json("cnn.json")
 
     def pivot(feature_set: str) -> list[dict]:
         if not grid:
@@ -141,6 +145,20 @@ def research(request):
             for label, stats in best.get("per_class", {}).items()
         ]
 
+    cnn_matrix = []
+    if cnn and cnn.get("best"):
+        names = [labels.DISPLAY_NAMES[c] for c in labels.CLASSES]
+        for index, row in enumerate(cnn["best"]["confusion_matrix"]):
+            cnn_matrix.append(
+                {
+                    "name": names[index],
+                    "cells": [
+                        {"value": value, "is_diagonal": i == index}
+                        for i, value in enumerate(row)
+                    ],
+                }
+            )
+
     return render(
         request,
         "detector/research.html",
@@ -152,6 +170,8 @@ def research(request):
             "table_extension": pivot("extension"),
             "matrix": matrix,
             "per_class": per_class,
+            "cnn": cnn,
+            "cnn_matrix": cnn_matrix,
             "classes": labels.CLASSES,
             "display_names": labels.DISPLAY_NAMES,
             "model_ready": model_available(),

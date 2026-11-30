@@ -39,6 +39,18 @@
          accept="image/jpeg,image/png,image/webp" required>
 
   <div class="actions">
+    <fieldset class="mode-picker">
+      <legend>Mode klasifikasi</legend>
+      {% for radio in form.mode %}
+        <label class="mode-option">
+          {{ radio.tag }}
+          <span>{{ radio.choice_label }}</span>
+        </label>
+      {% endfor %}
+    </fieldset>
+  </div>
+
+  <div class="actions">
     <button type="submit" class="btn" id="submit-btn" {% if not model_ready %}disabled{% endif %}>
       Deteksi
     </button>
@@ -60,7 +72,7 @@
     <li><strong>HOG.</strong> ROI dinormalisasi ke 64&times;64 piksel, gradien
       dihitung dan dikelompokkan ke 9 bin orientasi dengan cellsize 8&times;8.</li>
     <li><strong>SVM.</strong> Fitur SURF (64), HOG, dan ringkasan warna ROI
-      digabung, dinormalisasi, lalu diklasifikasikan ke tiga kelas.</li>
+      digabung, dinormalisasi, lalu diklasifikasikan ke kelas yang dipilih.</li>
   </ol>
 </section>
 

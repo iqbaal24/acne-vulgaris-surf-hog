@@ -192,6 +192,38 @@ input[type="file"] { display: none; }
 
 .spinner.on { display: inline-flex; }
 
+/* ---------- mode picker ---------- */
+
+.mode-picker {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  align-items: baseline;
+}
+
+.mode-picker legend {
+  font-size: 0.74rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 0;
+  margin-bottom: 8px;
+  width: 100%;
+}
+
+.mode-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+.mode-option input { accent-color: var(--ink); margin: 0; }
+
 .spinner i {
   width: 13px; height: 13px;
   border: 2px solid var(--line-strong);

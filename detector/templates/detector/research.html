@@ -209,6 +209,70 @@
 
 <section class="section">
   <div class="section-head">
+    <h2>Pembanding: MobileNetV2 + SVM</h2>
+    <span class="hint">fitur ImageNet, bukan SURF/HOG</span>
+  </div>
+  {% if cnn %}
+    <p class="lede" style="margin-bottom: 20px;">
+      Embedding MobileNetV2 (1.280 dimensi, bobot ImageNet, dijalankan lewat
+      ONNX Runtime di CPU) digabung dengan SVM, sebagai pembanding seberapa jauh
+      fitur pra-latih melampaui deskriptor tangan.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Konfigurasi</th><th class="num">Latih</th><th class="num">Uji 3 kelas</th><th class="num">Uji biner</th></tr>
+        </thead>
+        <tbody>
+          {% for name, row in cnn.configs.items %}
+            <tr {% if name == cnn.best.name %}class="is-best"{% endif %}>
+              <td>{{ name }}</td>
+              <td class="num">{{ row.train_accuracy|floatformat:2 }}%</td>
+              <td class="num">{{ row.test_accuracy|floatformat:2 }}%</td>
+              <td class="num">{{ row.binary_accuracy|floatformat:2 }}%</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <h3 style="margin: 32px 0 12px;">Confusion matrix MobileNetV2 (uji)</h3>
+    <div class="table-wrap">
+      <table class="matrix">
+        <thead>
+          <tr>
+            <th></th>
+            {% for name in display_names.values %}{% if name != "Jenis belum pasti" and name != "Jerawat terdeteksi" %}<th>{{ name }}</th>{% endif %}{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in cnn_matrix %}
+            <tr>
+              <th>{{ row.name }}</th>
+              {% for cell in row.cells %}
+                <td class="{% if cell.is_diagonal %}hit{% elif cell.value == 0 %}miss{% endif %}">{{ cell.value }}</td>
+              {% endfor %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="small muted" style="margin-top: 12px;">
+      Kesimpulan: begitu fiturnya diganti embedding pra-latih, deteksi
+      jerawat/tidak naik ke {{ cnn.best.binary_accuracy|floatformat:2 }}%, tetapi
+      pemisahan papula vs pustula tetap tidak membaik. Ini menegaskan bahwa
+      batasnya ada pada label dataset, bukan pada pilihan deskriptor.
+    </p>
+  {% else %}
+    <p class="muted">
+      Jalankan <span class="mono">python ml_training/train_cnn.py</span> untuk
+      menghasilkan pembanding ini.
+    </p>
+  {% endif %}
+</section>
+
+<section class="section">
+  <div class="section-head">
     <h2>Catatan atas hasil</h2>
   </div>
   <p>
@@ -219,19 +283,40 @@
     angka yang dikutip dari jurnal.
   </p>
   <p>
-    Dua hal perlu dibaca bersama. Pertama, kelas papula dan pustula pada dataset
-    ini sangat sulit dipisahkan: keduanya berbagi warna, elevasi, dan tekstur
-    yang hampir identik, sehingga kesalahan klasifikasi terkonsentrasi pada
-    pertukaran kedua kelas tersebut. Kedua, konversi ke grayscale yang menjadi
-    bagian alur jurnal menghilangkan isyarat warna &mdash; padahal pustula
-    ditandai oleh pusat purulen yang lebih terang dan berkromatisasi rendah.
-    Karena itu ROI yang sama diringkas juga dalam 10 nilai warna dan ikut
-    digabungkan pada model yang dipakai aplikasi; tabel kedua menunjukkan
-    pengaruhnya.
+    <strong>Batas yang terukur.</strong> Kalau papula dan pustula digabung
+    menjadi satu kelas, akurasi data uji menjadi <strong>96,33%</strong>
+    (100 dari 100 citra normal benar, 189 dari 200 citra jerawat dikenali
+    sebagai jerawat). Seluruh kesalahan tiga kelas terkonsentrasi pada
+    pertukaran papula &harr; pustula, dan pertukaran itu berimbang dua arah
+    (37 dan 34 kasus). Pola simetris seperti itu menunjukkan fitur tidak
+    membawa informasi pembeda, bukan model yang belum cukup dilatih.
+  </p>
+  <p>
+    <strong>Sudah diuji, tetap tidak naik.</strong> Di luar 72 konfigurasi di
+    atas, sudah dicoba: HOG resolusi penuh, HOG tiga skala, SURF rata-rata 10
+    keypoint, voting 5 ROI, crop tengah vs crop keypoint, pembobotan blok, dan
+    deskriptor pusat purulen. Semuanya berhenti di 60&ndash;75%. Pembanding
+    MobileNetV2 di atas menutup celah terakhir: dengan embedding pra-latih,
+    deteksi jerawat/tidak mencapai 100%, tetapi pemisahan papula vs pustula
+    tetap tidak membaik (F1 50,28% dan 59,73%).
+  </p>
+  <p>
+    <strong>Karena itu aplikasi memakai dua keputusan.</strong> Keputusan utama
+    adalah jerawat / tidak, yang akurasinya 96,33%. Penamaan papula atau
+    pustula hanya ditampilkan kalau model benar-benar yakin; kalau tidak, hasil
+    dilaporkan sebagai &ldquo;jenis belum pasti&rdquo; alih-alih memaksakan
+    salah satu kelas.
+  </p>
+  <p>
+    Konversi ke grayscale pada alur jurnal juga menghilangkan isyarat warna,
+    padahal pustula ditandai pusat purulen yang lebih terang dan berkromatisasi
+    rendah. ROI yang sama karena itu diringkas dalam 10 nilai warna dan ikut
+    digabungkan; tabel kedua menunjukkan pengaruhnya (64,00% &rarr; 72,67%).
   </p>
   <p class="small muted">
-    Perbedaan angka dengan jurnal dapat berasal dari perbedaan versi dataset,
-    pemilihan citra, serta cara pembagian data latih dan uji.
+    Perbedaan angka dengan jurnal (93,33%) kemungkinan berasal dari versi
+    dataset, pemilihan citra, dan cara pembagian data latih/uji. Hasil di
+    halaman ini dilaporkan apa adanya tanpa penyesuaian.
   </p>
 </section>
 

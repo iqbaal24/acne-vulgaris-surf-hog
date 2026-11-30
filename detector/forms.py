@@ -5,6 +5,11 @@ from PIL import Image, UnidentifiedImageError
 
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 
+MODE_CHOICES = [
+    ("three", "Tiga kelas — normal / papula / pustula"),
+    ("binary", "Dua kelas — jerawat / tidak"),
+]
+
 
 class ImageUploadForm(forms.Form):
     """Validates extension, size and that the bytes really are an image.
@@ -17,6 +22,19 @@ class ImageUploadForm(forms.Form):
         label="Foto wajah",
         help_text=f"JPG, PNG, atau WEBP. Maksimal {settings.MAX_UPLOAD_SIZE_MB} MB.",
     )
+    mode = forms.ChoiceField(
+        label="Mode klasifikasi",
+        choices=MODE_CHOICES,
+        initial="binary",
+        required=False,
+        widget=forms.RadioSelect,
+        help_text="Mode dua kelas memakai batas keputusan yang jauh lebih akurat.",
+    )
+
+    def clean_mode(self):
+        # A POST that omits the field (older clients, direct API use) falls back
+        # to the default instead of failing validation.
+        return self.cleaned_data.get("mode") or "binary"
 
     def clean_image(self):
         upload = self.cleaned_data["image"]

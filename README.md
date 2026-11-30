@@ -67,6 +67,8 @@ Model sudah dilatih dan bobotnya ada di `ml/weights/svm_surf_hog.joblib`
 .venv/bin/python ml_training/train_svm.py
 # 4. similarity fitur terhadap CLAHE (opsional, untuk halaman Penelitian)
 .venv/bin/python ml_training/evaluate_similarity.py --samples 300
+# 5. pembanding MobileNetV2 + SVM (opsional, butuh bobot ONNX 14 MB)
+.venv/bin/python ml_training/train_cnn.py
 ```
 
 ## Dataset
@@ -87,22 +89,28 @@ Data mentah tidak disimpan di repo (`ml_training/data/` di-ignore); skrip
 ## Hasil
 
 Angka lengkap ada di halaman **Penelitian** di aplikasi (dibaca dari
-`ml_training/results/*.json`), termasuk seluruh 72 kombinasi parameter dan
-confusion matrix model terbaik.
+`ml_training/results/*.json`), termasuk seluruh 72 kombinasi parameter, confusion
+matrix, dan pembanding MobileNetV2.
 
 Ringkasnya, pada dataset ini:
 
-- Kulit normal dikenali hampir sempurna.
-- Papula dan pustula **tidak dapat dipisahkan** secara andal: keduanya bertukar
-  tempat pada sekitar separuh data uji, sehingga akurasi tiga kelas berhenti di
-  kisaran 60–70% (bandingkan dengan 93,33% yang dilaporkan jurnal).
-- Konversi ke grayscale menghilangkan isyarat warna yang justru membedakan
-  pusat purulen pada pustula. Karena itu ROI yang sama diringkas dalam 10 nilai
-  warna dan digabungkan; tabel kedua pada halaman Penelitian menunjukkan
-  pengaruhnya.
+| Pendekatan | Uji 3 kelas | Uji biner (jerawat/tidak) |
+|---|---|---|
+| SURF + HOG (konfigurasi jurnal) | 64,00% | 96,33% |
+| SURF + HOG + warna (model dipakai) | 72,67% | 96,33% |
+| MobileNetV2 ImageNet + SVM | 70,33% | 100,00% |
 
-Perbedaan angka dengan jurnal kemungkinan berasal dari versi dataset, pemilihan
-citra, dan cara pembagian data — bukan dari perbedaan implementasi tahapan.
+- Kulit normal dikenali sempurna (100/100 data uji).
+- Papula dan pustula **tidak dapat dipisahkan** secara andal: pertukarannya
+  simetris (37 dan 34 kasus), dan tidak satu pun dari 12 varian fitur tambahan
+  maupun embedding pra-latih berhasil menaikkannya.
+- Karena itu aplikasi memakai dua keputusan: jerawat/tidak sebagai keputusan
+  utama, dan nama jenis lesi hanya ditampilkan saat model benar-benar yakin
+  (ambang 60%). Di bawah ambang itu hasilnya "jenis belum pasti".
+
+Perbedaan angka dengan jurnal (93,33%) kemungkinan berasal dari versi dataset,
+pemilihan citra, dan cara pembagian data — bukan dari perbedaan implementasi
+tahapan. Semua angka di atas dilaporkan apa adanya.
 
 ## Tes
 
@@ -118,10 +126,13 @@ similarity).
 ## Kontrak inferensi
 
 ```python
-predict(image_path) -> Prediction(
-    label="papule",                       # salah satu dari ml.labels.CLASSES
-    confidence=0.71,
+predict(image_path, mode="binary") -> Prediction(
+    label="acne",                         # papule/pustule/non-acne/undetermined/acne
+    confidence=0.96,
     probabilities={"non-acne": 0.04, "papule": 0.71, "pustule": 0.25},
+    binary_label="acne",                  # keputusan utama, akurasi 96,33%
+    binary_confidence=0.96,
+    undetermined=False,                   # True saat papula/pustula terlalu dekat
     roi=[x1, y1, x2, y2],                 # koordinat citra asli
     keypoints=184,
     strongest=152161.0,
@@ -152,3 +163,5 @@ Lihat `.env.example`. Semua nilai punya default yang aman untuk pengembangan.
   `ml/surf.py` (filter kotak pada integral image, ambang det(H) ≥ 1000 seperti
   jurnal).
 - Aplikasi ini alat bantu penelitian, bukan diagnosis medis.
+- `ml/weights/mobilenetv2-7.onnx` (14 MB) hanya dipakai oleh skrip pembanding
+  `train_cnn.py`; aplikasi web tidak membutuhkannya.

@@ -35,6 +35,12 @@ class Prediction:
     roi: list | None = None
     keypoints: int = 0
     strongest: float = 0.0
+    # Acne / not-acne decision, which the model separates far better than
+    # papule vs pustule.
+    binary_label: str = "non-acne"
+    binary_confidence: float = 0.0
+    # True when papule and pustule are too close to call.
+    undetermined: bool = False
     # Bytes of the annotated image (ROI box drawn), or None to show the upload.
     annotated_image: io.BytesIO | None = None
 
@@ -64,7 +70,33 @@ def reset_bundle() -> None:
     _bundle = None
 
 
-def predict(image_path: str | Path) -> Prediction:
+# Below this share of the top class, papule and pustule are reported as
+# "undetermined" rather than forced into one of them. Measured on the held-out
+# split: the two classes are not separable (confusion is symmetric), so a
+# confident answer there would be a made-up one.
+UNDETERMINED_MARGIN = 0.60
+
+
+def _binary_from(bundle, probabilities: dict) -> tuple[str, float]:
+    """Aggregate the three-class output into acne vs normal.
+
+    The per-class SVM already separates normal from acne far better than it
+    separates papule from pustule, so summing the two acne classes is a valid
+    binary decision and needs no second model.
+    """
+    acne = probabilities.get("papule", 0.0) + probabilities.get("pustule", 0.0)
+    if acne >= 0.5:
+        return "acne", acne
+    return "non-acne", probabilities.get("non-acne", 0.0)
+
+
+def predict(image_path: str | Path, mode: str = "three") -> Prediction:
+    """Classify one image.
+
+    mode="three"  papule / pustule / non-acne, with "undetermined" when the top
+                  two classes are too close to call
+    mode="binary" acne / non-acne only
+    """
     if not model_available():
         # No bundle yet: keep the app usable instead of raising.
         return Prediction()
@@ -89,9 +121,26 @@ def predict(image_path: str | Path) -> Prediction:
     probabilities = model.predict_proba(vector)[0]
     classes = [int(c) for c in model.classes_]
     index = int(np.argmax(probabilities))
-    label = bundle["classes"][classes[index]]
+    top_label = bundle["classes"][classes[index]]
+    top_confidence = float(probabilities[index])
 
-    # Map the ROI from the 128x128 working canvas back to the upload.
+    proba_map = {
+        bundle["classes"][cls]: float(p) for cls, p in zip(classes, probabilities)
+    }
+
+    label = top_label
+    confidence = top_confidence
+    undetermined = False
+    binary_label, binary_confidence = _binary_from(bundle, proba_map)
+
+    if mode == "binary":
+        label = binary_label
+        confidence = binary_confidence
+    elif top_label in ("papule", "pustule") and top_confidence < UNDETERMINED_MARGIN:
+        label = "undetermined"
+        undetermined = True
+
+    # Map the ROI from the working canvas back to the upload.
     roi = None
     with Image.open(image_path) as original:
         width, height = original.size
@@ -108,15 +157,15 @@ def predict(image_path: str | Path) -> Prediction:
 
     return Prediction(
         label=label,
-        confidence=float(probabilities[index]),
-        probabilities={
-            bundle["classes"][cls]: float(p)
-            for cls, p in zip(classes, probabilities)
-        },
+        confidence=confidence,
+        probabilities=proba_map,
         roi=roi,
         keypoints=extracted["keypoints"],
         strongest=extracted["strongest"],
-        annotated_image=annotate(image_path, roi, label, float(probabilities[index])),
+        binary_label=binary_label,
+        binary_confidence=float(binary_confidence),
+        undetermined=undetermined,
+        annotated_image=annotate(image_path, roi, label, confidence),
     )
 
 
@@ -127,7 +176,9 @@ def annotate(image_path: str | Path, roi: list | None, label: str,
         image = source.convert("RGB")
 
     draw = ImageDraw.Draw(image)
-    accent = (176, 58, 58) if label != "non-acne" else (58, 108, 88)
+    accent = (120, 116, 108) if label == "undetermined" else (
+        (176, 58, 58) if label != "non-acne" else (58, 108, 88)
+    )
 
     if roi:
         x1, y1, x2, y2 = roi

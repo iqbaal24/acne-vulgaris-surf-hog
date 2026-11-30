@@ -10,6 +10,8 @@ class Detection(models.Model):
         ("non-acne", labels.DISPLAY_NAMES["non-acne"]),
         ("papule", labels.DISPLAY_NAMES["papule"]),
         ("pustule", labels.DISPLAY_NAMES["pustule"]),
+        ("undetermined", labels.DISPLAY_NAMES["undetermined"]),
+        ("acne", labels.DISPLAY_NAMES["acne"]),
     ]
 
     image = models.ImageField(upload_to="uploads/%Y/%m/")
@@ -18,6 +20,12 @@ class Detection(models.Model):
     label = models.CharField(max_length=16, choices=LABEL_CHOICES, default="non-acne")
     confidence = models.FloatField(default=0.0)
     probabilities = models.JSONField(default=dict, blank=True)
+    mode = models.CharField(max_length=8, default="three")
+
+    # Acne / not-acne decision, kept separately because it is far more reliable
+    # than the papule-vs-pustule distinction.
+    binary_label = models.CharField(max_length=16, default="non-acne")
+    binary_confidence = models.FloatField(default=0.0)
 
     # Region of interest around the strongest SURF keypoint, in upload pixels.
     roi = models.JSONField(default=list, blank=True)
@@ -39,7 +47,16 @@ class Detection(models.Model):
 
     @property
     def is_acne(self):
-        return self.label != "non-acne"
+        return self.binary_label == "acne"
+
+    @property
+    def type_confident(self):
+        """Whether the model could actually name papule or pustule."""
+        return self.label in ("papule", "pustule")
+
+    @property
+    def binary_confidence_percent(self):
+        return round(self.binary_confidence * 100, 1)
 
     @property
     def confidence_percent(self):

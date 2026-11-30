@@ -1,0 +1,224 @@
+{
+  "backbone": "MobileNetV2 (ImageNet, ONNX Model Zoo)",
+  "embedding": 1280,
+  "classes": [
+    "non-acne",
+    "papule",
+    "pustule"
+  ],
+  "dataset": {
+    "train": 1200,
+    "test": 300
+  },
+  "configs": {
+    "linear-C1": {
+      "kernel": "linear",
+      "C": 1.0,
+      "train_accuracy": 100.0,
+      "test_accuracy": 69.0,
+      "binary_accuracy": 100.0,
+      "confusion_matrix": [
+        [
+          100,
+          0,
+          0
+        ],
+        [
+          0,
+          46,
+          54
+        ],
+        [
+          0,
+          39,
+          61
+        ]
+      ]
+    },
+    "linear-C10": {
+      "kernel": "linear",
+      "C": 10.0,
+      "train_accuracy": 100.0,
+      "test_accuracy": 69.0,
+      "binary_accuracy": 100.0,
+      "confusion_matrix": [
+        [
+          100,
+          0,
+          0
+        ],
+        [
+          0,
+          46,
+          54
+        ],
+        [
+          0,
+          39,
+          61
+        ]
+      ]
+    },
+    "rbf-C1": {
+      "kernel": "rbf",
+      "C": 1.0,
+      "train_accuracy": 97.5,
+      "test_accuracy": 65.0,
+      "binary_accuracy": 100.0,
+      "confusion_matrix": [
+        [
+          100,
+          0,
+          0
+        ],
+        [
+          0,
+          41,
+          59
+        ],
+        [
+          0,
+          46,
+          54
+        ]
+      ]
+    },
+    "rbf-C10": {
+      "kernel": "rbf",
+      "C": 10.0,
+      "train_accuracy": 100.0,
+      "test_accuracy": 70.33,
+      "binary_accuracy": 100.0,
+      "confusion_matrix": [
+        [
+          100,
+          0,
+          0
+        ],
+        [
+          0,
+          45,
+          55
+        ],
+        [
+          0,
+          34,
+          66
+        ]
+      ],
+      "per_class": {
+        "non-acne": {
+          "precision": 100.0,
+          "recall": 100.0,
+          "f1": 100.0,
+          "support": 100
+        },
+        "papule": {
+          "precision": 56.96,
+          "recall": 45.0,
+          "f1": 50.28,
+          "support": 100
+        },
+        "pustule": {
+          "precision": 54.55,
+          "recall": 66.0,
+          "f1": 59.73,
+          "support": 100
+        }
+      }
+    },
+    "polynomial-C1": {
+      "kernel": "polynomial",
+      "C": 1.0,
+      "train_accuracy": 93.42,
+      "test_accuracy": 68.33,
+      "binary_accuracy": 99.0,
+      "confusion_matrix": [
+        [
+          97,
+          3,
+          0
+        ],
+        [
+          0,
+          77,
+          23
+        ],
+        [
+          0,
+          69,
+          31
+        ]
+      ]
+    },
+    "polynomial-C10": {
+      "kernel": "polynomial",
+      "C": 10.0,
+      "train_accuracy": 100.0,
+      "test_accuracy": 69.33,
+      "binary_accuracy": 99.0,
+      "confusion_matrix": [
+        [
+          97,
+          3,
+          0
+        ],
+        [
+          0,
+          59,
+          41
+        ],
+        [
+          0,
+          48,
+          52
+        ]
+      ]
+    }
+  },
+  "best": {
+    "name": "rbf-C10",
+    "kernel": "rbf",
+    "C": 10.0,
+    "train_accuracy": 100.0,
+    "test_accuracy": 70.33,
+    "binary_accuracy": 100.0,
+    "confusion_matrix": [
+      [
+        100,
+        0,
+        0
+      ],
+      [
+        0,
+        45,
+        55
+      ],
+      [
+        0,
+        34,
+        66
+      ]
+    ],
+    "per_class": {
+      "non-acne": {
+        "precision": 100.0,
+        "recall": 100.0,
+        "f1": 100.0,
+        "support": 100
+      },
+      "papule": {
+        "precision": 56.96,
+        "recall": 45.0,
+        "f1": 50.28,
+        "support": 100
+      },
+      "pustule": {
+        "precision": 54.55,
+        "recall": 66.0,
+        "f1": 59.73,
+        "support": 100
+      }
+    }
+  }
+}

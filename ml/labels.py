@@ -10,12 +10,18 @@ DISPLAY_NAMES = {
     "non-acne": "Kulit normal",
     "papule": "Papula",
     "pustule": "Pustula",
+    "undetermined": "Jenis belum pasti",
+    "acne": "Jerawat terdeteksi",
 }
 
 DESCRIPTIONS = {
     "non-acne": "Tidak ditemukan lesi inflamasi pada area yang dianalisis.",
     "papule": "Benjolan inflamasi padat berukuran kecil tanpa nanah.",
     "pustule": "Lesi inflamasi dengan akumulasi material purulen (nanah).",
+    "undetermined": "Jerawat terdeteksi, tetapi model tidak dapat memastikan "
+                    "apakah lesinya papula atau pustula. Kedua kelas ini "
+                    "memiliki karakteristik visual yang sangat berdekatan.",
+    "acne": "Terdapat lesi inflamasi pada area yang dianalisis.",
 }
 
 # Advice shown under the result; the journal stresses that papules and pustules
@@ -44,4 +50,10 @@ def description(label: str) -> str:
 
 
 def advice(label: str) -> str:
+    if label == "acne":
+        return ADVICE.get("papule", "")
+    if label == "undetermined":
+        return ("Karena jenis lesi belum dapat dipastikan, hindari memilih terapi "
+                "sendiri. Pemeriksaan dokter kulit diperlukan untuk menentukan "
+                "apakah lesi bersifat papula atau pustula.")
     return ADVICE.get(label, "")
