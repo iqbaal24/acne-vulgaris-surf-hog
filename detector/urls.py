@@ -7,5 +7,6 @@ app_name = "detector"
 urlpatterns = [
     path("", views.index, name="index"),
     path("detections/<int:pk>/", views.result, name="result"),
-    path("history/", views.history, name="history"),
+    path("riwayat/", views.history, name="history"),
+    path("penelitian/", views.research, name="research"),
 ]

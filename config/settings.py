@@ -134,8 +134,13 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = MAX_UPLOAD_SIZE_MB * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = MAX_UPLOAD_SIZE_MB * 1024 * 1024
 
 
-# Model weights. Kept out of git; see scripts/download_weights.sh.
+# Model bundle and experiment artefacts.
+#
+# The bundle is a joblib file holding the StandardScaler, the SVC and the
+# winning configuration; it is produced by ml_training/train_svm.py and kept out
+# of git (see .gitignore). ML_RESULTS_DIR points at the JSON metrics the
+# "Penelitian" page renders.
 
 ML_WEIGHTS_DIR = BASE_DIR / "ml" / "weights"
-ML_WEIGHTS_FILENAME = os.environ.get("ML_WEIGHTS_FILENAME", "best.pt")
-ML_CONFIDENCE_THRESHOLD = float(os.environ.get("ML_CONFIDENCE_THRESHOLD", "0.35"))
+ML_WEIGHTS_FILENAME = os.environ.get("ML_WEIGHTS_FILENAME", "svm_surf_hog.joblib")
+ML_RESULTS_DIR = BASE_DIR / "ml_training" / "results"

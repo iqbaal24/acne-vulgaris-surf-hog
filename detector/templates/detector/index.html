@@ -1,50 +1,132 @@
 {% extends "base.html" %}
 
 {% block content %}
-<h1 class="h4 mb-1">Unggah foto wajah</h1>
-<p class="text-secondary mb-4">
-  Sistem akan menandai area jerawat dan menyebutkan jenisnya.
+<p class="eyebrow">Klasifikasi tiga kelas</p>
+<h1>Unggah foto area kulit</h1>
+<p class="lede">
+  Sistem mengekstraksi keypoint SURF, membentuk region of interest, menghitung
+  fitur tekstur HOG, lalu mengklasifikasikan citra sebagai kulit normal, papula,
+  atau pustula menggunakan SVM.
 </p>
 
 {% if not model_ready %}
-  <div class="alert alert-warning">
-    Model belum terpasang. Unggahan tetap tersimpan, tetapi hasil deteksi akan kosong.
-    Letakkan file bobot di <code>ml/weights/best.pt</code>.
+  <div class="notice">
+    <strong>Model belum terpasang</strong>
+    Unggahan tetap tersimpan, tetapi hasil klasifikasi akan kosong. Jalankan
+    <span class="mono">python ml_training/train_svm.py</span> untuk membuat
+    <span class="mono">ml/weights/svm_surf_hog.joblib</span>.
   </div>
 {% endif %}
 
-<div class="card">
-  <div class="card-body p-4">
-    <form method="post" enctype="multipart/form-data" novalidate>
-      {% csrf_token %}
-
-      {% if form.non_field_errors %}
-        <div class="alert alert-danger">{{ form.non_field_errors }}</div>
-      {% endif %}
-
-      <div class="mb-3">
-        <label for="{{ form.image.id_for_label }}" class="form-label">{{ form.image.label }}</label>
-        <input type="file" name="{{ form.image.html_name }}" id="{{ form.image.id_for_label }}"
-               class="form-control {% if form.image.errors %}is-invalid{% endif %}"
-               accept="image/jpeg,image/png,image/webp" required>
-        {% if form.image.errors %}
-          <div class="invalid-feedback d-block">{{ form.image.errors.0 }}</div>
-        {% endif %}
-        <div class="drop-hint mt-1">{{ form.image.help_text }}</div>
-      </div>
-
-      <button type="submit" class="btn btn-dark px-4" id="submit-btn">Deteksi</button>
-      <span class="text-secondary small ms-2 d-none" id="loading-hint">Memproses…</span>
-    </form>
+{% if form.image.errors %}
+  <div class="notice">
+    <strong>Berkas ditolak</strong>
+    {{ form.image.errors.0 }}
   </div>
-</div>
+{% endif %}
+{% if form.non_field_errors %}
+  <div class="notice">{{ form.non_field_errors.0 }}</div>
+{% endif %}
+
+<form method="post" enctype="multipart/form-data" id="upload-form" novalidate>
+  {% csrf_token %}
+  <label class="dropzone" id="dropzone" for="{{ form.image.id_for_label }}">
+    <span class="dz-title">Pilih foto atau tarik ke sini</span>
+    <span class="dz-sub">{{ form.image.help_text }}</span>
+    <span class="dz-file" id="dz-file" hidden></span>
+  </label>
+  <input type="file" name="{{ form.image.html_name }}" id="{{ form.image.id_for_label }}"
+         accept="image/jpeg,image/png,image/webp" required>
+
+  <div class="actions">
+    <button type="submit" class="btn" id="submit-btn" {% if not model_ready %}disabled{% endif %}>
+      Deteksi
+    </button>
+    <span class="spinner" id="spinner"><i></i>Mengekstraksi fitur dan menjalankan SVM…</span>
+  </div>
+</form>
+
+<section class="section">
+  <div class="section-head">
+    <h2>Cara kerja</h2>
+    <span class="hint">Mengikuti alur penelitian</span>
+  </div>
+  <ol class="steps">
+    <li><strong>Praproses.</strong> Citra RGB dikonversi ke grayscale lalu
+      di-resize 256&times;256 dengan interpolasi Lanczos3.</li>
+    <li><strong>SURF.</strong> Kandidat keypoint diambil dari determinan Hessian
+      dengan ambang det(H) &ge; 1000; keypoint terkuat pada skala halus menjadi
+      pusat region of interest.</li>
+    <li><strong>HOG.</strong> ROI dinormalisasi ke 64&times;64 piksel, gradien
+      dihitung dan dikelompokkan ke 9 bin orientasi dengan cellsize 8&times;8.</li>
+    <li><strong>SVM.</strong> Fitur SURF (64), HOG, dan ringkasan warna ROI
+      digabung, dinormalisasi, lalu diklasifikasikan ke tiga kelas.</li>
+  </ol>
+</section>
+
+{% if recent %}
+<section class="section">
+  <div class="section-head">
+    <h2>Deteksi terakhir</h2>
+    <a class="hint" href="{% url 'detector:history' %}">Lihat semua</a>
+  </div>
+  <ul class="log">
+    {% for d in recent %}
+      <li>
+        <img src="{{ d.image.url }}" alt="">
+        <div class="meta">
+          <a class="subject" href="{% url 'detector:result' d.pk %}">{{ d.display_label }}</a>
+          <div class="sub">{{ d.confidence_percent }}% keyakinan &middot; {{ d.keypoints }} keypoint</div>
+        </div>
+        <div class="stamp">{{ d.created_at|date:"j M, H:i" }}</div>
+      </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 
 <script>
-  document.querySelector("form").addEventListener("submit", function () {
-    var btn = document.getElementById("submit-btn");
-    btn.disabled = true;
-    btn.textContent = "Memproses…";
-    document.getElementById("loading-hint").classList.remove("d-none");
-  });
+  (function () {
+    var input = document.getElementById("{{ form.image.id_for_label }}");
+    var zone = document.getElementById("dropzone");
+    var fileLabel = document.getElementById("dz-file");
+    var form = document.getElementById("upload-form");
+    var button = document.getElementById("submit-btn");
+    var spinner = document.getElementById("spinner");
+
+    function show(file) {
+      if (!file) return;
+      zone.classList.add("has-file");
+      fileLabel.hidden = false;
+      fileLabel.textContent = file.name + " · " + (file.size / 1024 / 1024).toFixed(1) + " MB";
+    }
+
+    input.addEventListener("change", function () { show(input.files[0]); });
+
+    ["dragenter", "dragover"].forEach(function (name) {
+      zone.addEventListener(name, function (event) {
+        event.preventDefault();
+        zone.classList.add("is-dragging");
+      });
+    });
+    ["dragleave", "drop"].forEach(function (name) {
+      zone.addEventListener(name, function (event) {
+        event.preventDefault();
+        zone.classList.remove("is-dragging");
+      });
+    });
+    zone.addEventListener("drop", function (event) {
+      if (!event.dataTransfer.files.length) return;
+      input.files = event.dataTransfer.files;
+      show(input.files[0]);
+    });
+
+    form.addEventListener("submit", function () {
+      if (!input.files.length) return;
+      button.disabled = true;
+      button.textContent = "Memproses…";
+      spinner.classList.add("on");
+    });
+  })();
 </script>
 {% endblock %}

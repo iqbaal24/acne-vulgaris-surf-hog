@@ -3,26 +3,42 @@
 {% block title %}Riwayat deteksi{% endblock %}
 
 {% block content %}
-<h1 class="h4 mb-4">Riwayat deteksi</h1>
+<p class="eyebrow">Arsip</p>
+<h1>Riwayat deteksi</h1>
+<p class="lede">Lima puluh citra terakhir yang diproses, terbaru di atas.</p>
+
+<dl class="metrics" style="margin: 28px 0 40px;">
+  <div>
+    <dt>Total deteksi</dt>
+    <dd>{{ total }}</dd>
+  </div>
+  <div>
+    <dt>Terindikasi jerawat</dt>
+    <dd>{{ acne_count }}</dd>
+  </div>
+  <div>
+    <dt>Kulit normal</dt>
+    <dd>{{ normal_count }}</dd>
+  </div>
+</dl>
 
 {% if detections %}
-  <ul class="list-group list-group-flush">
+  <ul class="log">
     {% for d in detections %}
-      <li class="list-group-item px-0 bg-transparent d-flex align-items-center gap-3">
-        <img src="{{ d.image.url }}" alt="" width="56" height="56"
-             style="object-fit: cover; border-radius: 8px;">
-        <div class="flex-grow-1">
-          <a href="{% url 'detector:result' d.pk %}" class="text-decoration-none text-dark">
-            {{ d.lesion_count }} lesi terdeteksi
-          </a>
-          <div class="text-secondary small">
-            {{ d.created_at|date:"j M Y, H:i" }} &middot; {{ d.inference_ms }} ms
+      <li>
+        <img src="{{ d.image.url }}" alt="">
+        <div class="meta">
+          <a class="subject" href="{% url 'detector:result' d.pk %}">{{ d.display_label }}</a>
+          <div class="sub">
+            {{ d.confidence_percent }}% keyakinan &middot; {{ d.keypoints }} keypoint
+            &middot; {{ d.inference_ms }} ms
           </div>
         </div>
+        <div class="stamp">{{ d.created_at|date:"j M Y" }}<br>{{ d.created_at|date:"H:i" }}</div>
       </li>
     {% endfor %}
   </ul>
 {% else %}
-  <p class="text-secondary">Belum ada deteksi. <a href="{% url 'detector:index' %}">Mulai dari sini</a>.</p>
+  <p class="muted">Belum ada deteksi. <a href="{% url 'detector:index' %}">Unggah citra pertama</a>.</p>
 {% endif %}
 {% endblock %}

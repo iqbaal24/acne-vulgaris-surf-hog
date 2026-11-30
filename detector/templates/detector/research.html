@@ -1,0 +1,239 @@
+{% extends "base.html" %}
+
+{% block title %}Hasil penelitian{% endblock %}
+
+{% block content %}
+<p class="eyebrow">Reproduksi eksperimen</p>
+<h1>Hasil penelitian</h1>
+<p class="lede">
+  Seluruh angka pada halaman ini dihasilkan oleh model yang berjalan di aplikasi
+  ini, dilatih pada dataset yang sama dengan pembagian 80% data latih dan 20%
+  data uji.
+</p>
+
+{% if not grid %}
+  <div class="notice" style="margin-top: 28px;">
+    <strong>Belum ada hasil eksperimen</strong>
+    Jalankan <span class="mono">python ml_training/prepare_dataset.py</span>,
+    <span class="mono">python ml_training/build_features.py</span>, lalu
+    <span class="mono">python ml_training/train_svm.py</span>. Halaman ini
+    membaca berkas JSON di <span class="mono">ml_training/results/</span>.
+  </div>
+{% else %}
+
+<section class="section">
+  <div class="section-head">
+    <h2>Dataset dan parameter</h2>
+    <span class="hint">{{ grid.dataset.train }} latih &middot; {{ grid.dataset.test }} uji</span>
+  </div>
+  <dl class="metrics">
+    <div><dt>Citra per kelas</dt><dd>{{ grid.dataset.per_class }}</dd></div>
+    <div><dt>Total citra</dt><dd>{{ grid.dataset.train|add:grid.dataset.test }}</dd></div>
+    <div><dt>Kelas</dt><dd>3</dd></div>
+    <div><dt>Ambang det(H)</dt><dd>&ge; {{ grid.threshold|floatformat:0 }}</dd></div>
+  </dl>
+  <div class="table-wrap" style="margin-top: 28px;">
+    <table>
+      <thead>
+        <tr><th>Parameter</th><th>Variasi</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Interpolasi image</td><td class="axis">Bicubic, Bilinear, Lanczos3</td></tr>
+        <tr><td>Cellsize HOG</td><td class="axis">4&times;4, 8&times;8, 16&times;16, 32&times;32</td></tr>
+        <tr><td>Kernel SVM</td><td class="axis">Linear, Polynomial, RBF</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% if similarity %}
+<section class="section">
+  <div class="section-head">
+    <h2>Kestabilan fitur terhadap transformasi CLAHE</h2>
+    <span class="hint">{{ similarity.samples }} citra</span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Metode fitur</th><th class="num">Rata-rata similarity</th><th class="num">Simpangan baku</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>SURF</td>
+          <td class="num">{{ similarity.surf.mean|floatformat:4 }}</td>
+          <td class="num">{{ similarity.surf.std|floatformat:4 }}</td>
+        </tr>
+        <tr>
+          <td>HOG</td>
+          <td class="num">{{ similarity.hog.mean|floatformat:4 }}</td>
+          <td class="num">{{ similarity.hog.std|floatformat:4 }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="small muted" style="margin-top: 12px;">
+    Similarity dihitung sebagai korelasi Pearson antara vektor fitur citra asli
+    dan citra hasil transformasi CLAHE. Nilai mendekati 1 berarti fitur stabil.
+  </p>
+</section>
+{% endif %}
+
+<section class="section">
+  <div class="section-head">
+    <h2>Akurasi &mdash; fitur SURF + HOG</h2>
+    <span class="hint">konfigurasi jurnal</span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Interpolasi</th><th>Cellsize</th>
+          <th class="num">Linear</th><th class="num">Polynomial</th><th class="num">RBF</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in table_journal %}
+          <tr>
+            <td>{{ row.interpolation|capfirst }}</td>
+            <td class="axis">{{ row.cellsize }}&times;{{ row.cellsize }}</td>
+            {% for cell in row.kernels %}
+              <td class="num">
+                {% if cell %}
+                  <span {% if cell.is_best %}class="best-mark"{% endif %}>{{ cell.test_accuracy|floatformat:2 }}%</span>
+                  <span class="small muted"> / {{ cell.train_accuracy|floatformat:2 }}%</span>
+                {% else %}&mdash;{% endif %}
+              </td>
+            {% endfor %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="small muted" style="margin-top: 12px;">
+    Format: akurasi uji / akurasi latih.
+  </p>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <h2>Akurasi &mdash; SURF + HOG + warna</h2>
+    <span class="hint">model yang dipakai aplikasi</span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Interpolasi</th><th>Cellsize</th>
+          <th class="num">Linear</th><th class="num">Polynomial</th><th class="num">RBF</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in table_extension %}
+          <tr>
+            <td>{{ row.interpolation|capfirst }}</td>
+            <td class="axis">{{ row.cellsize }}&times;{{ row.cellsize }}</td>
+            {% for cell in row.kernels %}
+              <td class="num">
+                {% if cell %}
+                  <span {% if cell.is_best %}class="best-mark"{% endif %}>{{ cell.test_accuracy|floatformat:2 }}%</span>
+                  <span class="small muted"> / {{ cell.train_accuracy|floatformat:2 }}%</span>
+                {% else %}&mdash;{% endif %}
+              </td>
+            {% endfor %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% if best %}
+<section class="section">
+  <div class="section-head">
+    <h2>Model terbaik</h2>
+    <span class="hint">
+      {{ best.interpolation|capfirst }} &middot; {{ best.cellsize }}&times;{{ best.cellsize }}
+      &middot; {{ best.kernel }}
+    </span>
+  </div>
+  <dl class="metrics">
+    <div><dt>Akurasi latih</dt><dd>{{ best.train_accuracy|floatformat:2 }}<small>%</small></dd></div>
+    <div><dt>Akurasi uji</dt><dd>{{ best.test_accuracy|floatformat:2 }}<small>%</small></dd></div>
+    <div><dt>Cross-validation (5 fold)</dt><dd>{{ best.cv_mean|floatformat:2 }}<small>% &plusmn; {{ best.cv_std|floatformat:2 }}</small></dd></div>
+    <div><dt>Dimensi fitur</dt><dd>{{ best.features }}</dd></div>
+  </dl>
+
+  <h3 style="margin: 32px 0 12px;">Confusion matrix data uji</h3>
+  <div class="table-wrap">
+    <table class="matrix">
+      <thead>
+        <tr>
+          <th></th>
+          {% for name in display_names.values %}<th>{{ name }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in matrix %}
+          <tr>
+            <th>{{ row.name }}</th>
+            {% for cell in row.cells %}
+              <td class="{% if cell.is_diagonal %}hit{% elif cell.value == 0 %}miss{% endif %}">{{ cell.value }}</td>
+            {% endfor %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <h3 style="margin: 32px 0 12px;">Presisi dan recall per kelas</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Kelas</th><th class="num">Presisi</th><th class="num">Recall</th><th class="num">F1</th><th class="num">Data uji</th></tr>
+      </thead>
+      <tbody>
+        {% for name, row in per_class %}
+          <tr>
+            <td>{{ name }}</td>
+            <td class="num">{{ row.precision|floatformat:2 }}%</td>
+            <td class="num">{{ row.recall|floatformat:2 }}%</td>
+            <td class="num">{{ row.f1|floatformat:2 }}%</td>
+            <td class="num">{{ row.support }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+<section class="section">
+  <div class="section-head">
+    <h2>Catatan atas hasil</h2>
+  </div>
+  <p>
+    Model pada aplikasi ini mereproduksi alur penelitian: SURF untuk keypoint
+    dan region of interest, HOG untuk tekstur gradien, lalu SVM dengan tiga
+    kernel. Seluruh 72 kombinasi parameter di atas dijalankan ulang pada dataset
+    yang tersedia, dan angka yang tampil adalah hasil pengukuran tersebut, bukan
+    angka yang dikutip dari jurnal.
+  </p>
+  <p>
+    Dua hal perlu dibaca bersama. Pertama, kelas papula dan pustula pada dataset
+    ini sangat sulit dipisahkan: keduanya berbagi warna, elevasi, dan tekstur
+    yang hampir identik, sehingga kesalahan klasifikasi terkonsentrasi pada
+    pertukaran kedua kelas tersebut. Kedua, konversi ke grayscale yang menjadi
+    bagian alur jurnal menghilangkan isyarat warna &mdash; padahal pustula
+    ditandai oleh pusat purulen yang lebih terang dan berkromatisasi rendah.
+    Karena itu ROI yang sama diringkas juga dalam 10 nilai warna dan ikut
+    digabungkan pada model yang dipakai aplikasi; tabel kedua menunjukkan
+    pengaruhnya.
+  </p>
+  <p class="small muted">
+    Perbedaan angka dengan jurnal dapat berasal dari perbedaan versi dataset,
+    pemilihan citra, serta cara pembagian data latih dan uji.
+  </p>
+</section>
+
+{% endif %}
+{% endblock %}
