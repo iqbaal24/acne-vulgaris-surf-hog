@@ -29,7 +29,8 @@ BASE = Path(__file__).resolve().parent
 ROOT = BASE.parent
 DATA = BASE / "data"
 FEATURES = DATA / "features"
-MANIFEST = DATA / "manifest.csv"
+TRAIN_MANIFEST = DATA / "manifest.csv"
+TEST_MANIFEST = DATA / "manifest_test.csv"
 
 sys.path.insert(0, str(ROOT))
 
@@ -41,8 +42,14 @@ THRESHOLD = F.DEFAULT_THRESHOLD
 
 
 def read_manifest() -> list[dict]:
-    with MANIFEST.open(newline="", encoding="utf-8") as handle:
-        return list(csv.DictReader(handle))
+    """Training rows (all augmentation variants) plus test rows (one per photo)."""
+    rows: list[dict] = []
+    for path in (TRAIN_MANIFEST, TEST_MANIFEST):
+        if not path.is_file():
+            raise SystemExit(f"Missing manifest: {path} - run prepare_dataset.py")
+        with path.open(newline="", encoding="utf-8") as handle:
+            rows.extend(csv.DictReader(handle))
+    return rows
 
 
 def process(job: tuple[str, str]) -> dict:

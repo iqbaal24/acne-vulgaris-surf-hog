@@ -143,7 +143,7 @@
 <section class="section">
   <div class="section-head">
     <h2>Akurasi &mdash; SURF + HOG + warna</h2>
-    <span class="hint">model yang dipakai aplikasi</span>
+    <span class="hint">fitur tangan, tanpa CNN</span>
   </div>
   <div class="table-wrap">
     <table>
@@ -235,14 +235,14 @@
 
 <section class="section">
   <div class="section-head">
-    <h2>Pembanding: MobileNetV2 + SVM</h2>
-    <span class="hint">fitur ImageNet, bukan SURF/HOG</span>
+    <h2>Model yang dipakai aplikasi: MobileNetV2 + SVM</h2>
+    <span class="hint">akurasi tertinggi</span>
   </div>
   {% if cnn %}
     <p class="lede" style="margin-bottom: 20px;">
       Embedding MobileNetV2 (1.280 dimensi, bobot ImageNet, dijalankan lewat
-      ONNX Runtime di CPU) digabung dengan SVM, sebagai pembanding seberapa jauh
-      fitur pra-latih melampaui deskriptor tangan.
+      ONNX Runtime di CPU) digabung dengan SVM. Model inilah yang melayani
+      prediksi di aplikasi, karena akurasinya paling tinggi pada dataset ini.
     </p>
     <div class="table-wrap">
       <table>
@@ -284,10 +284,11 @@
       </table>
     </div>
     <p class="small muted" style="margin-top: 12px;">
-      Kesimpulan: begitu fiturnya diganti embedding pra-latih, deteksi
-      jerawat/tidak naik ke {{ cnn.best.binary_accuracy|floatformat:2 }}%, tetapi
-      pemisahan papula vs pustula tetap tidak membaik. Ini menegaskan bahwa
-      batasnya ada pada label dataset, bukan pada pilihan deskriptor.
+      Dengan embedding pra-latih dan data latih yang memakai seluruh varian
+      augmentasi, akurasi tiga kelas mencapai
+      {{ cnn.best.test_accuracy|floatformat:2 }}% dan deteksi jerawat/tidak
+      {{ cnn.best.binary_accuracy|floatformat:2 }}%. Ini angka yang dipakai
+      aplikasi.
     </p>
   {% else %}
     <p class="muted">
@@ -310,36 +311,42 @@
   </p>
   <p>
     <strong>Batas yang terukur.</strong> Kalau papula dan pustula digabung
-    menjadi satu kelas, akurasi data uji menjadi <strong>86,89%</strong>
-    (43 dari 44 citra normal benar, dan 10 dari 17 citra jerawat dikenali
-    sebagai jerawat) dengan model SURF+HOG+warna, atau <strong>98,36%</strong>
-    dengan pembanding MobileNetV2. Seluruh kesalahan tiga kelas terkonsentrasi
-    pada pertukaran papula &harr; pustula, dan pertukaran itu berimbang dua arah.
+    menjadi satu kelas, akurasi data uji menjadi <strong>86,89%</strong> dengan
+    model SURF+HOG+warna, atau <strong>98,36%</strong> dengan model yang dipakai
+    aplikasi (MobileNetV2 + SVM). Seluruh kesalahan tiga kelas terkonsentrasi
+    pada pertukaran papula &harr; pustula.
   </p>
   <p>
-    <strong>Kenapa angkanya jauh dari 90%.</strong> Setelah dataset dirapikan,
-    kelas papula hanya berisi <strong>40 foto asli</strong> dan pustula
-    <strong>44 foto asli</strong> &mdash; bukan 500 &ldquo;citra&rdquo; seperti
-    yang tampak dari jumlah berkas. Ribuan berkas itu adalah augmentasi dari
-    puluhan foto yang sama (satu foto punya sampai 54 varian), dan split
+    <strong>Kenapa tiga kelas masih di bawah 100%.</strong> Setelah dataset
+    dirapikan, kelas papula hanya berisi <strong>40 foto asli</strong> dan
+    pustula <strong>44 foto asli</strong> &mdash; bukan 500 &ldquo;citra&rdquo;
+    seperti yang tampak dari jumlah berkas. Ribuan berkas itu adalah augmentasi
+    dari puluhan foto yang sama (satu foto punya sampai 54 varian), dan split
     bawaan dataset memakai ulang foto yang sama di train, test, dan valid.
-    Pembagian di sini dilakukan per foto: 8 foto papula dan 9 foto pustula
-    menjadi data uji. Dengan ukuran uji sebesar itu, satu kesalahan sudah
-    menggeser akurasi 11 poin, sehingga angka mana pun di tabel ini punya
-    rentang keyakinan yang lebar.
+    Pembagian di sini dilakukan per foto: hanya 8 foto papula dan 9 foto
+    pustula menjadi data uji. Satu kesalahan pada kelas itu menggeser akurasi
+    sekitar 11 poin, sehingga angkanya punya rentang keyakinan lebar.
   </p>
   <p>
-    <strong>Sudah diuji, tetap tidak naik.</strong> Di luar 72 konfigurasi di
-    atas, sudah dicoba: HOG resolusi penuh, HOG tiga skala, SURF rata-rata 10
-    keypoint, voting 5 ROI, crop tengah vs crop keypoint, pembobotan blok, dan
-    deskriptor pusat purulen. Pembanding MobileNetV2 di atas menutup celah
-    terakhir: dengan embedding pra-latih, deteksi jerawat/tidak mencapai
-    98,36%, tetapi F1 papula dan pustula tetap 50,00% dan 58,82%. Yang membatasi
-    bukan pilihan deskriptor, melainkan jumlah foto unik per kelas.
+    <strong>Apa yang menaikkan akurasi ke 90,16%.</strong> Dua hal, dan
+    keduanya soal data, bukan soal menambah epoch:
+  </p>
+  <ol class="steps" style="margin: 14px 0 18px;">
+    <li><strong>Augmentasi dipakai untuk latih.</strong> Data latih naik dari 244
+      foto menjadi 3.575 berkas, sementara data uji tetap satu berkas per foto
+      yang tidak pernah dilihat model. Tidak ada varian uji yang bocor ke latih.</li>
+    <li><strong>Bobot kelas diseimbangkan.</strong> Normal menjadi 74% data latih;
+      tanpa <span class="mono">class_weight="balanced"</span> model menjawab
+      &ldquo;normal&rdquo; untuk hampir semua citra.</li>
+  </ol>
+  <p>
+    Efeknya pada pemisahan jenis: F1 papula dan pustula naik dari 42,86% dan
+    30,77% menjadi <strong>66,67%</strong> untuk keduanya. Cross-validation
+    5-fold model SURF+HOG ikut naik dari 79,02% ke 88,06%.
   </p>
   <p>
     <strong>Karena itu aplikasi memakai dua keputusan.</strong> Keputusan utama
-    adalah jerawat / tidak, yang akurasinya 86,89%. Penamaan papula atau
+    adalah jerawat / tidak, yang akurasinya 98,36%. Penamaan papula atau
     pustula hanya ditampilkan kalau model benar-benar yakin; kalau tidak, hasil
     dilaporkan sebagai &ldquo;jenis belum pasti&rdquo; alih-alih memaksakan
     salah satu kelas.

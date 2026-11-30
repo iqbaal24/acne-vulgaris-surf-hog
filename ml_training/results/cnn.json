@@ -7,7 +7,7 @@
     "pustule"
   ],
   "dataset": {
-    "train": 244,
+    "train": 3575,
     "test": 61
   },
   "configs": {
@@ -15,7 +15,7 @@
       "kernel": "linear",
       "C": 1.0,
       "train_accuracy": 100.0,
-      "test_accuracy": 81.97,
+      "test_accuracy": 90.16,
       "binary_accuracy": 98.36,
       "confusion_matrix": [
         [
@@ -24,86 +24,14 @@
           0
         ],
         [
-          1,
-          3,
-          4
-        ],
-        [
           0,
-          6,
-          3
-        ]
-      ]
-    },
-    "linear-C10": {
-      "kernel": "linear",
-      "C": 10.0,
-      "train_accuracy": 100.0,
-      "test_accuracy": 81.97,
-      "binary_accuracy": 98.36,
-      "confusion_matrix": [
-        [
-          44,
-          0,
-          0
-        ],
-        [
-          1,
-          3,
-          4
-        ],
-        [
-          0,
-          6,
-          3
-        ]
-      ]
-    },
-    "rbf-C1": {
-      "kernel": "rbf",
-      "C": 1.0,
-      "train_accuracy": 99.59,
-      "test_accuracy": 85.25,
-      "binary_accuracy": 96.72,
-      "confusion_matrix": [
-        [
-          44,
-          0,
-          0
-        ],
-        [
-          1,
-          5,
-          2
-        ],
-        [
-          1,
           5,
           3
-        ]
-      ]
-    },
-    "rbf-C10": {
-      "kernel": "rbf",
-      "C": 10.0,
-      "train_accuracy": 100.0,
-      "test_accuracy": 86.89,
-      "binary_accuracy": 98.36,
-      "confusion_matrix": [
-        [
-          44,
-          0,
-          0
         ],
         [
           1,
-          4,
-          3
-        ],
-        [
-          0,
-          4,
-          5
+          2,
+          6
         ]
       ],
       "per_class": {
@@ -114,25 +42,25 @@
           "support": 44
         },
         "papule": {
-          "precision": 50.0,
-          "recall": 50.0,
-          "f1": 50.0,
+          "precision": 71.43,
+          "recall": 62.5,
+          "f1": 66.67,
           "support": 8
         },
         "pustule": {
-          "precision": 62.5,
-          "recall": 55.56,
-          "f1": 58.82,
+          "precision": 66.67,
+          "recall": 66.67,
+          "f1": 66.67,
           "support": 9
         }
       }
     },
-    "polynomial-C1": {
-      "kernel": "polynomial",
-      "C": 1.0,
-      "train_accuracy": 91.8,
-      "test_accuracy": 77.05,
-      "binary_accuracy": 81.97,
+    "linear-C10": {
+      "kernel": "linear",
+      "C": 10.0,
+      "train_accuracy": 100.0,
+      "test_accuracy": 90.16,
+      "binary_accuracy": 98.36,
       "confusion_matrix": [
         [
           44,
@@ -140,14 +68,86 @@
           0
         ],
         [
-          8,
+          0,
+          5,
+          3
+        ],
+        [
+          1,
+          2,
+          6
+        ]
+      ]
+    },
+    "rbf-C1": {
+      "kernel": "rbf",
+      "C": 1.0,
+      "train_accuracy": 99.86,
+      "test_accuracy": 90.16,
+      "binary_accuracy": 98.36,
+      "confusion_matrix": [
+        [
+          44,
           0,
           0
         ],
         [
+          0,
+          4,
+          4
+        ],
+        [
+          1,
+          1,
+          7
+        ]
+      ]
+    },
+    "rbf-C10": {
+      "kernel": "rbf",
+      "C": 10.0,
+      "train_accuracy": 100.0,
+      "test_accuracy": 88.52,
+      "binary_accuracy": 98.36,
+      "confusion_matrix": [
+        [
+          44,
+          0,
+          0
+        ],
+        [
+          0,
           3,
+          5
+        ],
+        [
+          1,
+          1,
+          7
+        ]
+      ]
+    },
+    "polynomial-C1": {
+      "kernel": "polynomial",
+      "C": 1.0,
+      "train_accuracy": 99.92,
+      "test_accuracy": 88.52,
+      "binary_accuracy": 100.0,
+      "confusion_matrix": [
+        [
+          44,
+          0,
+          0
+        ],
+        [
+          0,
+          4,
+          4
+        ],
+        [
+          0,
           3,
-          3
+          6
         ]
       ]
     },
@@ -155,8 +155,8 @@
       "kernel": "polynomial",
       "C": 10.0,
       "train_accuracy": 100.0,
-      "test_accuracy": 78.69,
-      "binary_accuracy": 85.25,
+      "test_accuracy": 88.52,
+      "binary_accuracy": 100.0,
       "confusion_matrix": [
         [
           44,
@@ -164,24 +164,24 @@
           0
         ],
         [
-          6,
-          1,
-          1
+          0,
+          4,
+          4
         ],
         [
+          0,
           3,
-          3,
-          3
+          6
         ]
       ]
     }
   },
   "best": {
-    "name": "rbf-C10",
-    "kernel": "rbf",
-    "C": 10.0,
+    "name": "linear-C1",
+    "kernel": "linear",
+    "C": 1.0,
     "train_accuracy": 100.0,
-    "test_accuracy": 86.89,
+    "test_accuracy": 90.16,
     "binary_accuracy": 98.36,
     "confusion_matrix": [
       [
@@ -190,14 +190,14 @@
         0
       ],
       [
-        1,
-        4,
+        0,
+        5,
         3
       ],
       [
-        0,
-        4,
-        5
+        1,
+        2,
+        6
       ]
     ],
     "per_class": {
@@ -208,15 +208,15 @@
         "support": 44
       },
       "papule": {
-        "precision": 50.0,
-        "recall": 50.0,
-        "f1": 50.0,
+        "precision": 71.43,
+        "recall": 62.5,
+        "f1": 66.67,
         "support": 8
       },
       "pustule": {
-        "precision": 62.5,
-        "recall": 55.56,
-        "f1": 58.82,
+        "precision": 66.67,
+        "recall": 66.67,
+        "f1": 66.67,
         "support": 9
       }
     }

@@ -113,19 +113,29 @@ dari satu berkas per foto dan dibagi per foto. Hasilnya 244 foto latih dan
 
 | Pendekatan | Uji 3 kelas | Uji biner (jerawat/tidak) |
 |---|---|---|
-| SURF + HOG (konfigurasi jurnal) | 78,69% | — |
-| SURF + HOG + warna (model dipakai) | 80,33% | 86,89% |
-| MobileNetV2 ImageNet + SVM | 86,89% | 98,36% |
+| SURF + HOG (konfigurasi jurnal) | 77,05% | — |
+| SURF + HOG + warna | 80,33% | 86,89% |
+| **MobileNetV2 + SVM (dipakai aplikasi)** | **90,16%** | **98,36%** |
 
-- Kulit normal hampir sempurna (43/44 benar).
-- Papula dan pustula **tetap tidak dapat dipisahkan**: F1 46,15% dan 42,86%
-  pada SURF+HOG, 50,00% dan 58,82% pada MobileNetV2. Kesalahannya berimbang dua
-  arah.
+Lompatan dari 80,33% ke 90,16% datang dari dua hal, bukan dari menambah epoch:
+
+1. **Augmentasi dipakai untuk latih.** Data latih naik dari 244 foto menjadi
+   3.575 berkas (533 varian papula, 462 pustula, 2.655 normal), sementara data
+   uji tetap satu berkas per foto yang tidak pernah dilihat model.
+2. **`class_weight="balanced"`.** Tanpa ini, normal yang jadi 74% data latih
+   membuat model menjawab "normal" untuk hampir semua citra.
+
+Cross-validation 5-fold model SURF+HOG naik dari 79,02% ke 88,06% dengan
+perlakuan yang sama.
+
+- Kulit normal hampir sempurna (44/44 benar pada model CNN).
+- Papula dan pustula **masih yang paling lemah**, tetapi jauh membaik dengan
+  data latih yang benar: F1 66,67% untuk keduanya (sebelumnya 42,86% dan
+  30,77%). Kesalahannya masih berimbang dua arah, jadi pemisahan sempurna belum
+  tercapai — hanya 8 dan 9 foto uji untuk kelas ini.
 - Karena itu aplikasi memakai dua keputusan: jerawat/tidak sebagai keputusan
-  utama, dan nama jenis lesi hanya ditampilkan saat model benar-benar yakin
-  (ambang 60%). Di bawah ambang itu hasilnya "belum dapat dipastikan" — aturan
-  yang sama berlaku untuk mode dua kelas. Pada data uji, abstain terjadi 4 kali
-  dari 61, dan akurasi pada 57 foto yang diputuskan naik dari 90,16% ke 93,0%.
+  utama (98,36%), dan nama jenis lesi hanya ditampilkan saat model benar-benar
+  yakin. Di bawah ambang itu hasilnya "belum dapat dipastikan".
 
 **Batas kepercayaan.** Data uji hanya 61 foto. Satu kesalahan menggeser akurasi
 ±1,6 poin, dan untuk kelas papula/pustula ±11 poin. Cross-validation 5-fold pada
@@ -164,8 +174,10 @@ bounding box pada dataset. Yang ditunjuk adalah **area yang menjadi dasar
 keputusan model**, dan pada sebagian citra area itu jatuh di kulit yang tampak
 bersih. Caption di halaman hasil menyatakan hal ini apa adanya.
 
-Model CAM dilatih terpisah (`ml_training/train_cam.py`, akurasi uji 83,61%) dan
-hanya dipakai untuk penanda; keputusan klasifikasi tetap dari model SURF+HOG.
+Model CAM memakai bobot linear dari model yang melayani prediksi (MobileNetV2 +
+SVM), sehingga penanda menjelaskan keputusan yang sama dengan yang dilihat
+pengguna. `ml_training/train_cam.py` hanya dipakai sebagai cadangan bila model
+terpasang memakai kernel non-linear.
 
 ## Tes
 
@@ -185,7 +197,7 @@ predict(image_path, mode="binary") -> Prediction(
     label="acne",                         # papule/pustule/non-acne/undetermined/acne
     confidence=0.96,
     probabilities={"non-acne": 0.04, "papule": 0.71, "pustule": 0.25},
-    binary_label="acne",                  # keputusan utama, akurasi uji 86,89%
+    binary_label="acne",                  # keputusan utama, akurasi uji 98,36%
     binary_confidence=0.96,
     undetermined=False,                   # True saat papula/pustula terlalu dekat
     roi=[x1, y1, x2, y2],                 # koordinat citra asli (diagnostik,
@@ -224,6 +236,8 @@ Lihat `.env.example`. Semua nilai punya default yang aman untuk pengembangan.
 - **Model tidak melokalisasi lesi.** Penanda lingkaran berasal dari class
   activation map (area yang menjadi dasar keputusan model), bukan dari detektor
   lesi terlatih. Pada sebagian citra area itu jatuh di kulit yang tampak bersih.
+- Keputusan klasifikasi memakai MobileNetV2 + SVM (90,16%). Model SURF+HOG dari
+  jurnal tetap ada dan dapat dipakai dengan `ML_WEIGHTS_FILENAME=svm_surf_hog.joblib`.
 - Jumlah keypoint adalah statistik ekstraksi fitur, bukan jumlah jerawat.
 - Data uji hanya 61 foto; lihat bagian Hasil untuk batas kepercayaannya.
 - Aplikasi ini alat bantu penelitian, bukan diagnosis medis.

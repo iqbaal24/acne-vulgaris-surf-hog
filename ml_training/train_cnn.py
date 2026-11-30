@@ -111,6 +111,17 @@ def embed(rows: list[dict], workers: int = 1) -> np.ndarray:
     return X
 
 
+def read_manifest() -> list[dict]:
+    """Training rows (all augmentation variants) plus test rows (one per photo)."""
+    rows: list[dict] = []
+    for path in (BASE / "data" / "manifest.csv", BASE / "data" / "manifest_test.csv"):
+        if not path.is_file():
+            raise SystemExit(f"Missing manifest: {path} - run prepare_dataset.py")
+        with path.open(newline="", encoding="utf-8") as handle:
+            rows.extend(csv.DictReader(handle))
+    return rows
+
+
 def main() -> None:
     RESULTS.mkdir(parents=True, exist_ok=True)
     WEIGHTS.mkdir(parents=True, exist_ok=True)
@@ -118,7 +129,7 @@ def main() -> None:
     if not MODEL.is_file():
         raise SystemExit(f"missing backbone: {MODEL}")
 
-    rows = list(csv.DictReader(open(BASE / "data" / "manifest.csv")))
+    rows = read_manifest()
     X = embed(rows)
     y = np.array([int(r["label"]) for r in rows])
     is_train = np.array([r["split"] == "train" for r in rows])
@@ -134,7 +145,8 @@ def main() -> None:
     for kernel in KERNELS:
         for C in (1.0, 10.0):
             model = SVC(kernel=SVC_KERNEL[kernel], C=C, gamma="scale",
-                        tol=1e-3, max_iter=200_000, random_state=42)
+                        class_weight="balanced", tol=1e-3, max_iter=200_000,
+                        random_state=42)
             model.fit(X_train, y_train)
             train_acc = accuracy_score(y_train, model.predict(X_train))
             pred = model.predict(X_test)
@@ -183,7 +195,7 @@ def main() -> None:
     (RESULTS / "cnn.json").write_text(json.dumps(payload, indent=2))
 
     served = SVC(kernel=SVC_KERNEL[entry["kernel"]], C=entry["C"], gamma="scale",
-                 tol=1e-3, max_iter=200_000, probability=True, random_state=42)
+                 class_weight="balanced", tol=1e-3, max_iter=200_000, probability=True, random_state=42)
     served.fit(X_train, y_train)
     joblib.dump(
         {
@@ -192,6 +204,9 @@ def main() -> None:
             "classes": CLASSES,
             "feature_set": "cnn",
             "backbone": str(MODEL.name),
+            # Needed by the CAM overlay: the conv map and the graph input name.
+            "conv_tensor": POOLED.replace("pool0_fwd", "relu1_fwd"),
+            "input": INPUT,
             "metrics": entry,
         },
         WEIGHTS / "svm_cnn.joblib",

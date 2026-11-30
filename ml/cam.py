@@ -146,11 +146,25 @@ def legend_entries(label: str, count: int) -> list[tuple[str, int, int, int]]:
 
 
 class CamModel:
-    """Loads the CAM bundle: conv feature extractor plus linear classifier."""
+    """Loads a conv feature extractor plus the linear weights to attribute with.
 
-    def __init__(self, bundle_path: Path, conv_path: Path):
-        self.bundle = joblib.load(bundle_path)
+    When the served classifier is itself linear (the CNN bundle's best kernel),
+    its own coefficients are used, so the markers explain the exact decision the
+    user sees. The separate `svm_cam.joblib` probe is only a fallback for a
+    non-linear served model.
+    """
+
+    def __init__(self, served_bundle: Path, conv_path: Path,
+                 fallback_bundle: Path | None = None):
         self.conv_path = conv_path
+        self.bundle = joblib.load(served_bundle)
+
+        model = self.bundle.get("model")
+        if getattr(model, "coef_", None) is None:
+            if fallback_bundle is None or not fallback_bundle.is_file():
+                raise ValueError("served model has no linear weights and no fallback")
+            self.bundle = joblib.load(fallback_bundle)
+
         self._session = None
 
     @property
@@ -177,7 +191,13 @@ class CamModel:
         scaled = self.bundle["scaler"].transform(pooled[None])
         class_index = int(self.bundle["model"].predict(scaled)[0])
 
-        weights = self.bundle["coef"][class_index]
+        # coef_ is stored in scaled space; unscale it so it applies to raw
+        # pooled features (scaler.scale_ is the per-feature std).
+        coef = getattr(self.bundle, "get", lambda *a: None)("coef")
+        if coef is None:
+            coef = self.bundle["model"].coef_ / self.bundle["scaler"].scale_[None, :]
+
+        weights = coef[class_index]
         cam = np.tensordot(weights, fmap, axes=(0, 0))
         cam = np.maximum(cam, 0)
         if cam.max() > 0:

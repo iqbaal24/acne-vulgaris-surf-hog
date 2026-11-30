@@ -142,7 +142,9 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = MAX_UPLOAD_SIZE_MB * 1024 * 1024
 # "Penelitian" page renders.
 
 ML_WEIGHTS_DIR = BASE_DIR / "ml" / "weights"
-ML_WEIGHTS_FILENAME = os.environ.get("ML_WEIGHTS_FILENAME", "svm_surf_hog.joblib")
+# The served backend: "cnn" (MobileNetV2 + SVM, 90.16% test) or "surf_hog"
+# (journal reproduction, 80.33% test). The CNN bundle wins on this dataset.
+ML_WEIGHTS_FILENAME = os.environ.get("ML_WEIGHTS_FILENAME", "svm_cnn.joblib")
 ML_RESULTS_DIR = BASE_DIR / "ml_training" / "results"
 ML_TRAINING_DIR = BASE_DIR / "ml_training"
 

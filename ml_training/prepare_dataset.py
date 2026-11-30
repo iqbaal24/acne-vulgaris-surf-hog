@@ -1,33 +1,36 @@
-"""Build the dataset used by the journal's experiment, grouped by source photo.
+"""Build the dataset, using augmentation properly.
 
     class 0  non-acne / normal skin
     class 1  papule
     class 2  pustule
-    train/test split 80/20, grouped by ORIGINAL PHOTO, fixed seed
 
-Why grouping matters: the Kaggle "Acne dataset" entries for papule and pustule
-are augmentation farms. Their 1,032 and 1,006 files come from 44 and 45 distinct
-photographs (up to 84 variants each), and the dataset's own train/test/valid
-folders reuse the same photo across splits. Splitting by file therefore puts the
-same photograph in train and test and inflates every score.
+Split rule (the part that decides whether any score is real):
 
-This script therefore:
-    1. strips every augmentation suffix the sources use, repeatedly, until the
-       name stops changing;
-    2. keeps ONE representative file per source photo;
-    3. splits whole photo groups, never individual files.
+    test  -> ONE file per source photo, and that photo never appears in training
+    train -> EVERY augmentation variant of the training photos
 
-With the sources in this repo that yields ~44 papule and ~45 pustule photos, so
-the split is 7 test photos per acne class. That is small, and the reported
-metrics have to be read with it in mind - which is the honest output.
+Earlier versions kept one file per photo in both splits. That was right for the
+test set and wasteful for training: the Kaggle acne folders ship 533 papule and
+438 pustule files derived from 32 and 35 *training* photos, and those variants
+are legitimate training data. Augmentation may multiply the training set; it
+must never cross into the test set.
 
-Output: ml_training/data/manifest.csv with columns path,label,split,origin
-        plus ml_training/data/dataset_stats.json
+Why grouping matters at all: the sources are augmentation farms. Their 1,032 and
+1,006 files come from 44 and 45 distinct photographs (up to 84 variants each),
+and the dataset's own train/test/valid folders reuse the same photo across
+splits. Splitting by file puts the same photograph in train and test and
+inflates every score.
+
+Outputs:
+    ml_training/data/manifest.csv         train rows (all variants)
+    ml_training/data/manifest_test.csv    test rows (one file per photo)
+    ml_training/data/dataset_stats.json   counts per class and split
 """
 
 from __future__ import annotations
 
 import argparse
+import collections
 import csv
 import json
 import random
@@ -36,7 +39,8 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
 RAW = BASE / "data" / "raw"
-MANIFEST = BASE / "data" / "manifest.csv"
+TRAIN_CSV = BASE / "data" / "manifest.csv"
+TEST_CSV = BASE / "data" / "manifest_test.csv"
 STATS = BASE / "data" / "dataset_stats.json"
 
 CLASSES = {0: "non-acne", 1: "papule", 2: "pustule"}
@@ -45,7 +49,7 @@ SOURCES = {
     1: RAW / "papule" / "train",
     2: RAW / "pustule" / "train",
 }
-TRAIN_RATIO = 0.8
+TEST_RATIO = 0.2
 SEED = 42
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
@@ -75,22 +79,28 @@ def origin_key(path: Path) -> str:
 
 def collect(folder: Path) -> dict[str, list[Path]]:
     """Group files by source photo: origin -> [files]."""
-    groups: dict[str, list[Path]] = {}
+    groups: dict[str, list[Path]] = collections.defaultdict(list)
     for path in sorted(folder.iterdir()):
         if path.suffix.lower() in IMAGE_SUFFIXES:
-            groups.setdefault(origin_key(path), []).append(path)
-    return groups
+            groups[origin_key(path)].append(path)
+    return dict(groups)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--train-ratio", type=float, default=TRAIN_RATIO)
+    parser.add_argument("--test-ratio", type=float, default=TEST_RATIO)
     parser.add_argument("--seed", type=int, default=SEED)
     args = parser.parse_args()
 
     rng = random.Random(args.seed)
-    rows: list[dict] = []
-    stats: dict = {"seed": args.seed, "train_ratio": args.train_ratio, "classes": {}}
+    train_rows: list[dict] = []
+    test_rows: list[dict] = []
+    stats: dict = {
+        "seed": args.seed,
+        "test_ratio": args.test_ratio,
+        "rule": "test = 1 file per photo; train = every augmentation variant",
+        "classes": {},
+    }
 
     for label, folder in SOURCES.items():
         if not folder.is_dir():
@@ -100,56 +110,62 @@ def main() -> None:
         origins = sorted(groups)
         rng.shuffle(origins)
 
-        train_count = int(round(len(origins) * args.train_ratio))
-        train_origins = set(origins[:train_count])
+        test_count = int(round(len(origins) * args.test_ratio))
+        test_origins = set(origins[:test_count])
 
-        files_per_origin = [len(groups[o]) for o in origins]
         for origin in origins:
-            # One representative file per photo: the first in sorted order keeps
-            # the choice deterministic and independent of the shuffle.
-            path = sorted(groups[origin])[0]
-            rows.append(
-                {
-                    "path": str(path.relative_to(BASE.parent)),
+            files = sorted(groups[origin])
+            if origin in test_origins:
+                test_rows.append({
+                    "path": str(files[0].relative_to(BASE.parent)),
                     "label": label,
-                    "split": "train" if origin in train_origins else "test",
+                    "split": "test",
                     "origin": origin,
-                }
-            )
+                })
+            else:
+                for path in files:
+                    train_rows.append({
+                        "path": str(path.relative_to(BASE.parent)),
+                        "label": label,
+                        "split": "train",
+                        "origin": origin,
+                    })
 
-        stats["classes"][CLASSES[label]] = {
-            "files": sum(files_per_origin),
+        entry = {
             "origins": len(origins),
-            "max_variants_per_origin": max(files_per_origin),
-            "train_origins": len(train_origins),
-            "test_origins": len(origins) - len(train_origins),
+            "max_variants_per_origin": max(len(v) for v in groups.values()),
+            "train_origins": len(origins) - len(test_origins),
+            "test_origins": len(test_origins),
+            "train_files": sum(len(groups[o]) for o in origins
+                               if o not in test_origins),
+            "test_files": len(test_origins),
         }
-        print(
-            f"{CLASSES[label]:9s} {sum(files_per_origin):5d} file -> "
-            f"{len(origins):4d} foto asli (maks {max(files_per_origin):3d} varian) "
-            f"| {len(train_origins)} latih / {len(origins) - len(train_origins)} uji"
-        )
+        stats["classes"][CLASSES[label]] = entry
+        print(f"{CLASSES[label]:9s} {len(origins):4d} foto (maks "
+              f"{entry['max_variants_per_origin']:2d} varian) -> "
+              f"{entry['train_origins']:4d} latih ({entry['train_files']:5d} berkas) | "
+              f"{entry['test_origins']:3d} uji")
 
     # Leakage guard: no origin may appear in both splits.
-    train_origins = {r["origin"] for r in rows if r["split"] == "train"}
-    test_origins = {r["origin"] for r in rows if r["split"] == "test"}
-    leaked = train_origins & test_origins
+    leaked = {r["origin"] for r in train_rows} & {r["origin"] for r in test_rows}
     if leaked:
         raise SystemExit(f"Leakage: {len(leaked)} origins in both splits")
     stats["leakage_check"] = "0 origins shared between train and test"
 
-    rng.shuffle(rows)
-    MANIFEST.parent.mkdir(parents=True, exist_ok=True)
-    with MANIFEST.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(
-            handle, fieldnames=["path", "label", "split", "origin"]
-        )
-        writer.writeheader()
-        writer.writerows(rows)
+    rng.shuffle(train_rows)
+    TRAIN_CSV.parent.mkdir(parents=True, exist_ok=True)
+    for path, rows in ((TRAIN_CSV, train_rows), (TEST_CSV, test_rows)):
+        with path.open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(
+                handle, fieldnames=["path", "label", "split", "origin"]
+            )
+            writer.writeheader()
+            writer.writerows(rows)
 
     STATS.write_text(json.dumps(stats, indent=2), encoding="utf-8")
 
-    print(f"\n{len(rows)} foto asli -> {MANIFEST}")
+    print(f"\nlatih {len(train_rows):5d} berkas -> {TRAIN_CSV}")
+    print(f"uji   {len(test_rows):5d} berkas -> {TEST_CSV}")
     print(f"statistik -> {STATS}")
 
 

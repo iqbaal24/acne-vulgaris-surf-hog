@@ -20,6 +20,7 @@ Usage:
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 import time
@@ -62,14 +63,20 @@ def fused(interpolation: str, cell: int, feature_set: str) -> np.ndarray:
 
 
 def build_model(kernel: str) -> SVC:
-    """SVC with a bounded solve.
+    """SVC with a bounded solve and balanced class weights.
+
+    Training now carries every augmentation variant, which makes normal skin
+    74% of the rows. Without balancing, the model learns to answer "normal" and
+    the acne classes collapse. `class_weight="balanced"` weights each class by
+    the inverse of its frequency.
 
     libsvm's SMO can crawl on a badly conditioned 8k-dimension problem, so the
     iteration budget and tolerance are capped: the fit is deterministic and a
     stalled configuration is reported instead of hanging the whole grid.
     """
     return SVC(kernel=SVC_KERNEL[kernel], C=1.0, degree=3, gamma="scale",
-               tol=1e-3, max_iter=200_000, random_state=42)
+               class_weight="balanced", tol=1e-3, max_iter=200_000,
+               random_state=42)
 
 
 def evaluate(model, X_train, y_train, X_test, y_test) -> dict:
@@ -95,6 +102,15 @@ def evaluate(model, X_train, y_train, X_test, y_test) -> dict:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--cellsizes", nargs="*", type=int, default=list(CELL_SIZES),
+        help="HOG cellsizes to sweep; 4x4 means 8100 features and ~90s per fit "
+             "on this training set, so it is excluded by default",
+    )
+    args = parser.parse_args()
+    cell_sizes = tuple(args.cellsizes)
+
     RESULTS.mkdir(parents=True, exist_ok=True)
     WEIGHTS.mkdir(parents=True, exist_ok=True)
 
@@ -120,7 +136,7 @@ def main() -> None:
 
     for feature_set in FEATURE_SETS:
         for interpolation in INTERPOLATIONS:
-            for cell in CELL_SIZES:
+            for cell in cell_sizes:
                 X = fused(interpolation, cell, feature_set)
                 scaler = StandardScaler().fit(X[is_train])
                 X_train = scaler.transform(X[is_train])
@@ -191,7 +207,8 @@ def main() -> None:
     # The served model keeps probability estimates so the UI can show a
     # confidence per class, and is refit on the training split only.
     served = SVC(kernel=SVC_KERNEL[best["kernel"]], C=1.0, degree=3, gamma="scale",
-                 tol=1e-3, max_iter=200_000, probability=True, random_state=42)
+                 class_weight="balanced", tol=1e-3, max_iter=200_000,
+                 probability=True, random_state=42)
     served.fit(best_scaler.transform(X_best[is_train]), y_train)
 
     joblib.dump(

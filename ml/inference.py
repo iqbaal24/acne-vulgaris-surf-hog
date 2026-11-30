@@ -76,14 +76,23 @@ _cam_model = None
 
 
 def cam_available() -> bool:
-    return settings.ML_CAM_BUNDLE.is_file() and settings.ML_CAM_CONV_MODEL.is_file()
+    return weights_path().is_file() and settings.ML_CAM_CONV_MODEL.is_file()
 
 
 def load_cam():
-    """Load the class-activation probe once per process."""
+    """Load the CAM model once per process.
+
+    The served bundle is preferred: its own linear weights explain the exact
+    decision the user sees. The separate probe is the fallback for a non-linear
+    served model.
+    """
     global _cam_model
     if _cam_model is None:
-        _cam_model = cam.CamModel(settings.ML_CAM_BUNDLE, settings.ML_CAM_CONV_MODEL)
+        _cam_model = cam.CamModel(
+            weights_path(),
+            settings.ML_CAM_CONV_MODEL,
+            fallback_bundle=settings.ML_CAM_BUNDLE,
+        )
     return _cam_model
 
 
@@ -124,6 +133,27 @@ UNDETERMINED_MARGIN = 0.60
 TYPE_MARGIN = 0.55
 
 
+def _predict_cnn(bundle, image_path) -> tuple[np.ndarray, dict]:
+    """Probabilities from the MobileNetV2 bundle (the higher-accuracy backend).
+
+    The embedding is produced by the same ONNX session the CAM overlay uses, so
+    the two never disagree about preprocessing.
+    """
+    model_cam = load_cam()
+    with Image.open(image_path) as source:
+        canvas = source.convert("RGB").resize((224, 224))
+    tensor = cam.preprocess_for_cnn(canvas)
+    fmap = model_cam.feature_map(tensor)
+    pooled = fmap.mean(axis=(1, 2))
+
+    vector = bundle["scaler"].transform(pooled[None])
+    probabilities = bundle["model"].predict_proba(vector)[0]
+    classes = [int(c) for c in bundle["model"].classes_]
+    return probabilities, {
+        bundle["classes"][cls]: float(p) for cls, p in zip(classes, probabilities)
+    }
+
+
 def _binary_from(bundle, probabilities: dict) -> tuple[str, float]:
     """Aggregate the three-class output into acne vs normal.
 
@@ -149,31 +179,41 @@ def predict(image_path: str | Path, mode: str = "three") -> Prediction:
         return Prediction()
 
     bundle = load_bundle()
-    interpolation = bundle["interpolation"]
-    cell_size = bundle["cellsize"]
-    threshold = bundle.get("threshold", 1000.0)
+    backend = bundle.get("feature_set", "surf_hog")
 
-    # Pass the path straight through: extract() loads and preprocesses the image
-    # once. Pre-loading here would resize a second time and shift the keypoints.
-    extracted = features.extract(
-        image_path,
-        interpolation=interpolation,
-        cell_size=cell_size,
-        threshold=threshold,
-    )
+    if backend == "cnn":
+        probabilities, proba_map = _predict_cnn(bundle, image_path)
+        # SURF statistics are still reported on the result page, so run the
+        # feature extraction even when the decision comes from the CNN.
+        extracted = features.extract(image_path)
+    else:
+        interpolation = bundle["interpolation"]
+        cell_size = bundle["cellsize"]
+        threshold = bundle.get("threshold", 1000.0)
 
-    # The served bundle is trained on the full block (SURF + HOG + colour).
-    vector = bundle["scaler"].transform(extracted["features_full"].reshape(1, -1))
-    model = bundle["model"]
-    probabilities = model.predict_proba(vector)[0]
-    classes = [int(c) for c in model.classes_]
+        # Pass the path straight through: extract() loads and preprocesses the
+        # image once. Pre-loading here would resize a second time and shift the
+        # keypoints.
+        extracted = features.extract(
+            image_path,
+            interpolation=interpolation,
+            cell_size=cell_size,
+            threshold=threshold,
+        )
+
+        # The SURF/HOG bundle is trained on the full block (+ colour).
+        vector = bundle["scaler"].transform(extracted["features_full"].reshape(1, -1))
+        model = bundle["model"]
+        probabilities = model.predict_proba(vector)[0]
+        classes = [int(c) for c in model.classes_]
+        proba_map = {
+            bundle["classes"][cls]: float(p) for cls, p in zip(classes, probabilities)
+        }
+
+    classes = [int(c) for c in bundle["model"].classes_]
     index = int(np.argmax(probabilities))
     top_label = bundle["classes"][classes[index]]
     top_confidence = float(probabilities[index])
-
-    proba_map = {
-        bundle["classes"][cls]: float(p) for cls, p in zip(classes, probabilities)
-    }
 
     label = top_label
     confidence = top_confidence
