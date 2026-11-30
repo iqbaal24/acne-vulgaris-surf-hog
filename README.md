@@ -147,13 +147,20 @@ pembagian data. Semua angka di atas dilaporkan apa adanya.
 
 ## Penanda area (lingkaran)
 
-Model klasifikasi tidak melokalisasi lesi, jadi penanda diambil dari **class
-activation map**: peta 7×7 dari layer konvolusi terakhir MobileNetV2, dibobot
-dengan vektor SVM linear untuk kelas yang diprediksi.
+Model klasifikasi tidak melokalisasi lesi, jadi penanda punya dua tahap:
 
-    CAM(x, y, c) = sum_k  w[k, c] * F[k, x, y]
+1. **Deteksi bercak rapat.** Di kanvas 512 px, kanal a* CIELAB dikurangi
+   latar Gaussian lebar, lalu dicari titik maksimum multi-skala
+   (Laplacian-of-Gaussian) pada radius 4–20 px. Kandidat disaring dengan uji
+   kontras (pusat vs cincin di sekelilingnya), kecerahan minimum, dan
+   non-maximum suppression. Masker kulit membuang padding hitam, bayangan, dan
+   tepi frame.
+2. **Peringkat oleh CAM.** Peta aktivasi kelas (7×7 dari layer konvolusi
+   terakhir) hanya dipakai untuk mengurutkan: bercak di area yang dianggap bukti
+   oleh model digambar lebih dulu. CAM tidak menentukan posisi, karena satu
+   selnya selebar sepertiga gambar.
 
-Titik terkuat peta itu ditandai lingkaran. Warnanya mengikuti jenis:
+Warnanya mengikuti jenis:
 
 | Jenis | Warna | Arti |
 |---|---|---|
@@ -162,19 +169,21 @@ Titik terkuat peta itu ditandai lingkaran. Warnanya mengikuti jenis:
 | Jerawat (jenis belum pasti) | merah bata `#b23a2c` | jerawat terdeteksi, tipe tidak dinamai |
 | Kulit normal | tanpa lingkaran | tidak ada lesi untuk ditunjuk |
 
-**Batas yang terukur.** Warna jenis dipakai kalau probabilitas kondisional
-papula-vs-pustula memihak (≥ 0,55). Pada model yang dipakai sekarang, seluruh
-16 citra berjerawat di data uji memenuhi ambang itu (share 0,62–0,99, median
-0,93), sehingga setiap jerawat mendapat warna sesuai jenisnya. Bila model ragu,
-warna jerawat netral dipakai — bukan tebakan yang dipaksakan.
+**Angka yang terukur.** Ambang detektor disetel dengan menyapu parameter pada
+foto asli: pada 4 foto kulit normal hasilnya **0 bercak** di semua pengaturan
+yang dipakai, sedangkan foto papula menghasilkan **4–10** bercak dan pustula
+**0–6**. Pemeriksaan visual pada satu foto papula: 11 dari 11 lingkaran jatuh
+pada bercak, 0 di kulit bersih.
 
-Posisi lingkaran juga bukan hasil pelokalan terlatih: tidak ada anotasi
-bounding box pada dataset. Yang ditunjuk adalah **area yang menjadi dasar
-keputusan model**, dan pada sebagian citra area itu jatuh di kulit yang tampak
-bersih. Caption di halaman hasil menyatakan hal ini apa adanya.
+**Batasnya.** Ini detektor heuristik, bukan model terlatih — dataset tidak
+menyertakan anotasi bounding box. Yang dideteksi adalah *bercak merah yang
+kompak*, yang mencakup jerawat aktif maupun bekas jerawat (makula). Jumlahnya
+tidak boleh dibaca sebagai hitungan lesi klinis. Pada citra latih yang berupa
+mosaik 2×2 (hasil augmentasi), detektor bisa meleset karena separuh frame bukan
+kulit.
 
 Model CAM memakai bobot linear dari model yang melayani prediksi (MobileNetV2 +
-SVM), sehingga penanda menjelaskan keputusan yang sama dengan yang dilihat
+SVM), sehingga peringkatnya mengikuti keputusan yang sama dengan yang dilihat
 pengguna. Untuk SVC tiga kelas, `coef_` berbentuk pairwise (ovo), jadi bobot
 efektif per kelas dihitung dengan menjumlahkan pasangan yang memuat kelas itu
 (mengikuti `decision_function` sklearn) — memakai `coef_[class_index]` langsung
@@ -234,9 +243,9 @@ Lihat `.env.example`. Semua nilai punya default yang aman untuk pengembangan.
 
 ## Batasan yang perlu diketahui
 
-- **Model tidak melokalisasi lesi.** Penanda lingkaran berasal dari class
-  activation map (area yang menjadi dasar keputusan model), bukan dari detektor
-  lesi terlatih. Pada sebagian citra area itu jatuh di kulit yang tampak bersih.
+- **Penanda lingkaran adalah detektor heuristik, bukan model terlatih.** Ia
+  menemukan bercak merah kompak (termasuk bekas jerawat), bukan lesi klinis.
+  Dataset tidak punya anotasi bounding box, jadi tidak ada pelokalan terlatih.
 - Keputusan klasifikasi memakai MobileNetV2 + SVM (90,16%). Model SURF+HOG dari
   jurnal tetap ada dan dapat dipakai dengan `ML_WEIGHTS_FILENAME=svm_surf_hog.joblib`.
 - Jumlah keypoint adalah statistik ekstraksi fitur, bukan jumlah jerawat.

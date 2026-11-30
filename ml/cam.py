@@ -221,13 +221,12 @@ class CamModel:
         # applies to raw pooled features.
         return weights / self.bundle["scaler"].scale_
 
-    def regions(self, tensor: np.ndarray, size: int,
-                label: str | None = None) -> list[dict]:
-        """Activation peaks for `label`, or for the model's own prediction.
+    def cam_map(self, tensor: np.ndarray, size: int,
+                label: str | None = None) -> np.ndarray:
+        """Upsampled activation map (0..1) on a `size` canvas, or zeros.
 
-        `label` should be the verdict the app shows. Passing "acne" attributes
-        the combined acne-vs-normal direction (the binary gate), which is what
-        the user is looking at when the type is not confident enough to name.
+        Used as a ranking hint for lesion detection, not as a locator: the grid
+        is 7x7, so it can say "the evidence is around here" but not "this pixel".
         """
         fmap = self.feature_map(tensor)
         pooled = fmap.mean(axis=(1, 2))
@@ -237,11 +236,8 @@ class CamModel:
         names = self.bundle["classes"]
 
         if label in names:
-            class_index = classes.index(names.index(label))
-            weights = self.class_weights(class_index)
+            weights = self.class_weights(classes.index(names.index(label)))
         elif label == "acne":
-            # Sum of the two acne classes: the direction that separates acne
-            # from normal skin, independent of which acne type won.
             weights = sum(
                 self.class_weights(classes.index(names.index(name)))
                 for name in ("papule", "pustule")
@@ -250,25 +246,22 @@ class CamModel:
         else:
             weights = self.class_weights(predicted)
 
-        cam = np.tensordot(weights, fmap, axes=(0, 0))
-        cam = np.maximum(cam, 0)
-
+        cam = np.maximum(np.tensordot(weights, fmap, axes=(0, 0)), 0)
         if cam.max() <= 0 and label in ("papule", "pustule"):
-            # The named class can have no positive evidence at all while the
-            # binary acne decision is still positive. Attribute the combined
-            # acne direction instead of showing nothing.
             weights = sum(
                 self.class_weights(classes.index(names.index(name)))
                 for name in ("papule", "pustule")
                 if name in names
             )
             cam = np.maximum(np.tensordot(weights, fmap, axes=(0, 0)), 0)
+        if cam.max() <= 0:
+            return np.zeros((size, size), dtype=np.float64)
+        return _smooth_cam(cam / cam.max(), size)
 
-        if cam.max() > 0:
-            cam = cam / cam.max()
-        else:
-            return []
-        return find_regions(cam, size)
+    def regions(self, tensor: np.ndarray, size: int,
+                label: str | None = None) -> list[dict]:
+        """Coarse activation peaks. Kept for callers that only need a hint."""
+        return find_regions(self.cam_map(tensor, size, label), size)
 
 
 def preprocess_for_cnn(image: Image.Image) -> np.ndarray:
@@ -280,15 +273,16 @@ def preprocess_for_cnn(image: Image.Image) -> np.ndarray:
 
 
 def render_with_markers(image_path: str | Path, regions: list[dict], label: str,
-                        confidence: float, binary_label: str = "non-acne") -> io.BytesIO:
+                        confidence: float, binary_label: str = "non-acne",
+                        canvas_size: int = 512) -> io.BytesIO:
     """Return the annotated JPEG: verdict chip plus per-class coloured circles."""
     with Image.open(image_path) as source:
         image = source.convert("RGB")
 
     key = marker_key(label, binary_label)
 
-    # Regions are in 512-px canvas coordinates; scale to the real upload.
-    scale = image.size[0] / 512.0
+    # Regions are in a `canvas_size` square; scale to the real upload.
+    scale = image.size[0] / float(canvas_size)
     draw_markers(image, regions, key, scale)
 
     draw = ImageDraw.Draw(image)

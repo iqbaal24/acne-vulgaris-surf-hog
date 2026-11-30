@@ -44,18 +44,19 @@
       <figcaption>
         <span class="legend-dot" style="background: {{ detection.marker_color }}"></span>
         <strong>{{ detection.marker_label }}</strong> &mdash; {{ detection.regions|length }}
-        area yang menjadi dasar keputusan model, ditandai lingkaran
+        bercak terdeteksi, ditandai lingkaran
         <span style="color: {{ detection.marker_color }}">berwarna ini</span>.
+        Ukuran lingkaran mengikuti ukuran bercaknya.
       </figcaption>
     {% elif detection.is_acne %}
       <figcaption>
-        Model mendeteksi jerawat, tetapi tidak ada satu titik pun pada peta
-        aktivasi yang cukup kuat untuk ditandai. Keputusan tetap berlaku untuk
-        seluruh citra; ketiadaan lingkaran bukan berarti tidak ada jerawat.
+        Model mendeteksi jerawat, tetapi tidak ada bercak yang lolos ambang
+        deteksi pada citra ini. Keputusan tetap berlaku untuk seluruh citra;
+        ketiadaan lingkaran bukan berarti tidak ada jerawat.
       </figcaption>
     {% else %}
       <figcaption>
-        Tidak ada area yang ditandai karena model menyatakan kulit tidak
+        Tidak ada bercak yang ditandai karena model menyatakan kulit tidak
         berjerawat.
       </figcaption>
     {% endif %}

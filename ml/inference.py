@@ -24,7 +24,7 @@ import numpy as np
 from django.conf import settings
 from PIL import Image
 
-from . import cam, features, labels
+from . import cam, features, labels, lesions
 
 
 @dataclass
@@ -102,21 +102,36 @@ def reset_cam() -> None:
 
 
 def evidence_regions(image_path: str | Path, label: str) -> list[dict]:
-    """Regions that pushed the model towards `label`, in a 512-px canvas.
+    """Lesions on the photo, ordered by how much the model's evidence supports them.
 
-    Only meaningful for an acne verdict: when the model says the skin is clear
-    there is no lesion to point at, so no markers are produced.
+    Placement comes from a dense redness-blob detector at 512 px, because a
+    7x7 activation grid cannot locate a twenty-pixel spot. The activation map is
+    still used, but only to rank: candidates inside the region the model found
+    convincing are drawn first.
+
+    Nothing is returned for a clear-skin verdict: there is no lesion to point at.
     """
-    if label not in ("acne", "papule", "pustule") or not cam_available():
+    if label not in ("acne", "papule", "pustule"):
         return []
 
     try:
-        model = load_cam()
         with Image.open(image_path) as source:
-            canvas = source.convert("RGB").resize((cam.DETECT_SIZE, cam.DETECT_SIZE))
-        return model.regions(cam.preprocess_for_cnn(canvas), cam.DETECT_SIZE, label)
-    except (OSError, ValueError, KeyError):
-        # A missing or unreadable bundle must not break the upload flow.
+            canvas = source.convert("RGB").resize((lesions.DETECT_SIZE, lesions.DETECT_SIZE))
+        rgb = np.asarray(canvas)
+
+        cam_map = None
+        if cam_available():
+            try:
+                model = load_cam()
+                cam_map = model.cam_map(
+                    cam.preprocess_for_cnn(canvas), lesions.DETECT_SIZE, label
+                )
+            except (OSError, ValueError, KeyError):
+                cam_map = None
+
+        return lesions.detect_lesions(rgb, cam=cam_map)
+    except (OSError, ValueError):
+        # A missing or unreadable image must not break the upload flow.
         return []
 
 
@@ -276,6 +291,7 @@ def predict(image_path: str | Path, mode: str = "three") -> Prediction:
         undetermined=undetermined,
         regions=regions,
         annotated_image=cam.render_with_markers(
-            image_path, regions, label, confidence, binary_label
+            image_path, regions, label, confidence, binary_label,
+            canvas_size=lesions.DETECT_SIZE,
         ),
     )
