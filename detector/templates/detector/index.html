@@ -61,19 +61,25 @@
 <section class="section">
   <div class="section-head">
     <h2>Cara kerja</h2>
-    <span class="hint">Mengikuti alur penelitian</span>
+    <span class="hint">model yang melayani prediksi</span>
   </div>
   <ol class="steps">
-    <li><strong>Praproses.</strong> Citra RGB dikonversi ke grayscale lalu
-      di-resize 256&times;256 dengan interpolasi Lanczos3.</li>
-    <li><strong>SURF.</strong> Kandidat keypoint diambil dari determinan Hessian
-      dengan ambang det(H) &ge; 1000. Keypoint terkuat pada skala halus dipakai
-      sebagai pusat perhitungan fitur &mdash; bukan sebagai lokasi jerawat.</li>
-    <li><strong>HOG.</strong> ROI dinormalisasi ke 64&times;64 piksel, gradien
-      dihitung dan dikelompokkan ke 9 bin orientasi dengan cellsize 8&times;8.</li>
-    <li><strong>SVM.</strong> Fitur SURF (64), HOG, dan ringkasan warna ROI
-      digabung, dinormalisasi, lalu diklasifikasikan ke kelas yang dipilih.</li>
+    <li><strong>Praproses.</strong> Citra RGB di-resize ke 224&times;224 dan
+      dinormalisasi dengan rata-rata serta simpangan baku ImageNet.</li>
+    <li><strong>Ekstraksi fitur.</strong> MobileNetV2 pra-latih (bobot ImageNet,
+      dijalankan lewat ONNX Runtime di CPU) menghasilkan vektor 1.280 dimensi
+      dari layer konvolusi terakhir.</li>
+    <li><strong>Klasifikasi.</strong> SVM linear memetakan vektor itu ke tiga
+      kelas: kulit normal, papula, atau pustula.</li>
+    <li><strong>Penanda.</strong> Peta aktivasi kelas (CAM) dari layer konvolusi
+      yang sama menunjukkan area yang menjadi dasar keputusan, lalu ditandai
+      lingkaran sesuai jenisnya.</li>
   </ol>
+  <p class="small muted" style="margin-top: 14px;">
+    Alur penelitian asli (SURF + HOG + SVM) tetap tersedia dan dapat diukur di
+    halaman <a href="{% url 'detector:research' %}">Penelitian</a>. Model itu
+    mencapai 80,33% pada data uji, sedangkan MobileNetV2 + SVM mencapai 90,16%.
+  </p>
 </section>
 
 {% if recent %}

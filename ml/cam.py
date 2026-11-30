@@ -70,7 +70,12 @@ def _smooth_cam(cam: np.ndarray, size: int) -> np.ndarray:
 
 def find_regions(cam: np.ndarray, size: int, threshold: float = 0.55,
                  max_regions: int = 4) -> list[dict]:
-    """Peaks of the smoothed CAM, in pixel coordinates of a `size` canvas."""
+    """Peaks of the smoothed CAM, in pixel coordinates of a `size` canvas.
+
+    Peaks near the border are clamped inward rather than discarded: the feature
+    map saturates at the edges, so the strongest evidence frequently sits there
+    and dropping it left detected acne with no marker at all.
+    """
     smooth = _smooth_cam(cam, size)
     window = max(9, int(size * 0.12))
 
@@ -79,15 +84,14 @@ def find_regions(cam: np.ndarray, size: int, threshold: float = 0.55,
     if ys.size == 0:
         return []
 
-    margin = size * BORDER_MARGIN
+    radius = int(round(size * 0.085))
+    margin = radius + 4
     out = []
     for y, x in zip(ys, xs):
-        if not (margin <= x <= size - margin and margin <= y <= size - margin):
-            continue
         out.append({
-            "cx": int(x),
-            "cy": int(y),
-            "radius": int(round(size * 0.085)),
+            "cx": int(np.clip(x, margin, size - margin)),
+            "cy": int(np.clip(y, margin, size - margin)),
+            "radius": radius,
             "score": round(float(smooth[y, x]), 3),
         })
 
@@ -185,23 +189,85 @@ class CamModel:
                                {self.bundle["input"]: tensor})[0]
         return out[0]
 
-    def regions(self, tensor: np.ndarray, size: int) -> list[dict]:
+    def class_weights(self, class_index: int) -> np.ndarray:
+        """Effective weight vector for one class, in raw feature space.
+
+        SVC with three classes stores `coef_` as one row per *pair* (ovo):
+        row 0 = class 0 vs 1, row 1 = 0 vs 2, row 2 = 1 vs 2. Indexing it by the
+        class label is wrong and yields an all-negative map that ReLU wipes to
+        zero. sklearn's decision_function for class c adds the pairs where c is
+        the second class and subtracts the pairs where c is the first, so the
+        same combination gives the weight vector to attribute with.
+        """
+        model = self.bundle["model"]
+        coef = model.coef_
+
+        if coef.shape[0] == len(model.classes_):
+            # LinearSVC-style one-vs-rest: already one row per class.
+            weights = coef[class_index]
+        else:
+            classes = list(model.classes_)
+            weights = np.zeros(coef.shape[1], dtype=coef.dtype)
+            pair = 0
+            for i in range(len(classes)):
+                for j in range(i + 1, len(classes)):
+                    if j == classes[class_index]:
+                        weights = weights + coef[pair]
+                    elif i == classes[class_index]:
+                        weights = weights - coef[pair]
+                    pair += 1
+
+        # coef_ lives in scaled space; divide by the per-feature std so it
+        # applies to raw pooled features.
+        return weights / self.bundle["scaler"].scale_
+
+    def regions(self, tensor: np.ndarray, size: int,
+                label: str | None = None) -> list[dict]:
+        """Activation peaks for `label`, or for the model's own prediction.
+
+        `label` should be the verdict the app shows. Passing "acne" attributes
+        the combined acne-vs-normal direction (the binary gate), which is what
+        the user is looking at when the type is not confident enough to name.
+        """
         fmap = self.feature_map(tensor)
         pooled = fmap.mean(axis=(1, 2))
         scaled = self.bundle["scaler"].transform(pooled[None])
-        class_index = int(self.bundle["model"].predict(scaled)[0])
+        predicted = int(self.bundle["model"].predict(scaled)[0])
+        classes = [int(c) for c in self.bundle["model"].classes_]
+        names = self.bundle["classes"]
 
-        # coef_ is stored in scaled space; unscale it so it applies to raw
-        # pooled features (scaler.scale_ is the per-feature std).
-        coef = getattr(self.bundle, "get", lambda *a: None)("coef")
-        if coef is None:
-            coef = self.bundle["model"].coef_ / self.bundle["scaler"].scale_[None, :]
+        if label in names:
+            class_index = classes.index(names.index(label))
+            weights = self.class_weights(class_index)
+        elif label == "acne":
+            # Sum of the two acne classes: the direction that separates acne
+            # from normal skin, independent of which acne type won.
+            weights = sum(
+                self.class_weights(classes.index(names.index(name)))
+                for name in ("papule", "pustule")
+                if name in names
+            )
+        else:
+            weights = self.class_weights(predicted)
 
-        weights = coef[class_index]
         cam = np.tensordot(weights, fmap, axes=(0, 0))
         cam = np.maximum(cam, 0)
+
+        if cam.max() <= 0 and label in ("papule", "pustule"):
+            # The named class can have no positive evidence at all while the
+            # binary acne decision is still positive. Attribute the combined
+            # acne direction instead of showing nothing.
+            weights = sum(
+                self.class_weights(classes.index(names.index(name)))
+                for name in ("papule", "pustule")
+                if name in names
+            )
+            cam = np.maximum(np.tensordot(weights, fmap, axes=(0, 0)), 0)
+
         if cam.max() > 0:
             cam = cam / cam.max()
+        else:
+            return []
         return find_regions(cam, size)
 
 

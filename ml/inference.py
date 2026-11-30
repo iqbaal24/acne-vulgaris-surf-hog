@@ -114,7 +114,7 @@ def evidence_regions(image_path: str | Path, label: str) -> list[dict]:
         model = load_cam()
         with Image.open(image_path) as source:
             canvas = source.convert("RGB").resize((cam.DETECT_SIZE, cam.DETECT_SIZE))
-        return model.regions(cam.preprocess_for_cnn(canvas), cam.DETECT_SIZE)
+        return model.regions(cam.preprocess_for_cnn(canvas), cam.DETECT_SIZE, label)
     except (OSError, ValueError, KeyError):
         # A missing or unreadable bundle must not break the upload flow.
         return []

@@ -47,10 +47,16 @@
         area yang menjadi dasar keputusan model, ditandai lingkaran
         <span style="color: {{ detection.marker_color }}">berwarna ini</span>.
       </figcaption>
+    {% elif detection.is_acne %}
+      <figcaption>
+        Model mendeteksi jerawat, tetapi tidak ada satu titik pun pada peta
+        aktivasi yang cukup kuat untuk ditandai. Keputusan tetap berlaku untuk
+        seluruh citra; ketiadaan lingkaran bukan berarti tidak ada jerawat.
+      </figcaption>
     {% else %}
       <figcaption>
-        Tidak ada area yang ditandai: model menyatakan kulit tidak berjerawat,
-        sehingga tidak ada lesi yang perlu ditunjuk.
+        Tidak ada area yang ditandai karena model menyatakan kulit tidak
+        berjerawat.
       </figcaption>
     {% endif %}
   {% else %}

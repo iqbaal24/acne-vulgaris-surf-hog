@@ -162,12 +162,11 @@ Titik terkuat peta itu ditandai lingkaran. Warnanya mengikuti jenis:
 | Jerawat (jenis belum pasti) | merah bata `#b23a2c` | jerawat terdeteksi, tipe tidak dinamai |
 | Kulit normal | tanpa lingkaran | tidak ada lesi untuk ditunjuk |
 
-**Batas yang terukur.** Warna jenis hanya dipakai kalau probabilitas kondisional
-papula-vs-pustula memihak (≥ 0,55). Pada data uji, probabilitas itu bergerak
-antara 0,34 dan 0,59 — jadi hanya **1 dari 19** citra berjerawat yang cukup
-jelas untuk diberi warna jenis; sisanya memakai warna jerawat netral. Ini
-konsekuensi langsung dari papula dan pustula yang tidak terpisahkan, bukan
-kekurangan tampilan.
+**Batas yang terukur.** Warna jenis dipakai kalau probabilitas kondisional
+papula-vs-pustula memihak (≥ 0,55). Pada model yang dipakai sekarang, seluruh
+16 citra berjerawat di data uji memenuhi ambang itu (share 0,62–0,99, median
+0,93), sehingga setiap jerawat mendapat warna sesuai jenisnya. Bila model ragu,
+warna jerawat netral dipakai — bukan tebakan yang dipaksakan.
 
 Posisi lingkaran juga bukan hasil pelokalan terlatih: tidak ada anotasi
 bounding box pada dataset. Yang ditunjuk adalah **area yang menjadi dasar
@@ -176,8 +175,10 @@ bersih. Caption di halaman hasil menyatakan hal ini apa adanya.
 
 Model CAM memakai bobot linear dari model yang melayani prediksi (MobileNetV2 +
 SVM), sehingga penanda menjelaskan keputusan yang sama dengan yang dilihat
-pengguna. `ml_training/train_cam.py` hanya dipakai sebagai cadangan bila model
-terpasang memakai kernel non-linear.
+pengguna. Untuk SVC tiga kelas, `coef_` berbentuk pairwise (ovo), jadi bobot
+efektif per kelas dihitung dengan menjumlahkan pasangan yang memuat kelas itu
+(mengikuti `decision_function` sklearn) — memakai `coef_[class_index]` langsung
+menghasilkan peta nol dan tidak menggambar apa pun.
 
 ## Tes
 
