@@ -1,8 +1,11 @@
-# Web app (enough to run the site without the model)
+# Web app + ML inference (CPU only, no torch/OpenCV needed)
 Django>=5.2,<6.0
 Pillow>=11.0
+numpy>=2.0,<2.8
+scipy>=1.14
+scikit-learn>=1.5
+scikit-image>=0.24
+joblib>=1.4
 
-# Inference (install after the first weights are available; pulls in torch)
-# ultralytics>=8.3
-# opencv-python-headless>=4.10
-# numpy>=1.26
+# Dataset download helper used by the training scripts
+kagglehub>=0.3
