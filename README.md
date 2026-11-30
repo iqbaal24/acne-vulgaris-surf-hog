@@ -61,7 +61,7 @@ Model sudah dilatih dan bobotnya ada di `ml/weights/svm_surf_hog.joblib`
 ```bash
 # 1. dataset mentah ke ml_training/data/raw/{papule,pustule,normal_skin}/
 .venv/bin/python ml_training/prepare_dataset.py
-# 2. ekstraksi fitur (paralel, ±3 menit untuk 1.500 citra × 3 interpolasi)
+# 2. ekstraksi fitur (paralel, ±10 detik untuk 305 foto × 3 interpolasi)
 .venv/bin/python ml_training/build_features.py --workers 6
 # 3. grid search 72 konfigurasi + simpan model terbaik
 .venv/bin/python ml_training/train_svm.py
@@ -73,15 +73,26 @@ Model sudah dilatih dan bobotnya ada di `ml/weights/svm_surf_hog.joblib`
 
 ## Dataset
 
-| Kelas | Label | Jumlah | Sumber |
-|---|---|---|---|
-| Non-acne / kulit normal | 0 | 500 | Kaggle *Skin Disease Detection Dataset*, kelas `Normal Skin` |
-| Papula | 1 | 500 | Kaggle *Acne Dataset*, folder `Papules` |
-| Pustula | 2 | 500 | Kaggle *Acne Dataset*, folder `Pustules` |
+| Kelas | Label | Foto asli | Berkas | Sumber |
+|---|---|---|---|---|
+| Non-acne / kulit normal | 0 | 221 | 3.315 | Kaggle *Skin Disease Detection Dataset*, kelas `Normal Skin` |
+| Papula | 1 | 40 | 621 | Kaggle *Acne Dataset* (`anshchauhan248`), folder `Papules` |
+| Pustula | 2 | 44 | 584 | Kaggle *Acne Dataset* (`anshchauhan248`), folder `Pustules` |
 
-Pembagian 80% latih (1.200 citra) dan 20% uji (300 citra), stratified dengan
-seed tetap. Citra normal dideduplikasi berdasarkan nama asli karena dataset
-sumbernya menyertakan empat varian augmentasi per foto.
+Sumbernya adalah augmentation farm: `Papules` berisi 1.032 berkas dan `Pustules`
+1.006 berkas yang berasal dari 44 dan 45 foto (maksimum 54 varian per foto), dan
+split train/test/valid bawaan dataset memakai ulang foto yang sama. Karena itu
+`prepare_dataset.py`:
+
+1. memotong **semua** format akhiran augmentasi secara berulang
+   (`.rf.<hash>`, `_0_8557`, `_aug3`) sampai nama tidak berubah lagi;
+2. menyimpan satu berkas per foto asli;
+3. membagi **seluruh grup foto**, tidak pernah per berkas, lalu memverifikasi
+   tidak ada origin yang muncul di dua split.
+
+Hasilnya 244 foto latih dan 61 foto uji (normal 44, papula 8, pustula 9).
+Statistiknya ditulis ke `ml_training/data/dataset_stats.json` dan ditampilkan di
+halaman Penelitian.
 
 Data mentah tidak disimpan di repo (`ml_training/data/` di-ignore); skrip
 `prepare_dataset.py` menyusun ulang manifest dari folder `raw/`.
@@ -92,25 +103,34 @@ Angka lengkap ada di halaman **Penelitian** di aplikasi (dibaca dari
 `ml_training/results/*.json`), termasuk seluruh 72 kombinasi parameter, confusion
 matrix, dan pembanding MobileNetV2.
 
-Ringkasnya, pada dataset ini:
+**Dataset dihitung per foto asli, bukan per berkas.** Folder `Papules` berisi
+1.032 berkas tetapi hanya **40 foto asli**, dan `Pustules` 1.006 berkas →
+**44 foto asli** (satu foto sampai 54 varian augmentasi). Split bawaan dataset
+memakai ulang foto yang sama di train/test/valid, jadi manifest di sini dibangun
+dari satu berkas per foto dan dibagi per foto. Hasilnya 244 foto latih dan
+**61 foto uji**, dengan 8 foto papula dan 9 foto pustula di data uji.
 
 | Pendekatan | Uji 3 kelas | Uji biner (jerawat/tidak) |
 |---|---|---|
-| SURF + HOG (konfigurasi jurnal) | 64,00% | 96,33% |
-| SURF + HOG + warna (model dipakai) | 72,67% | 96,33% |
-| MobileNetV2 ImageNet + SVM | 70,33% | 100,00% |
+| SURF + HOG (konfigurasi jurnal) | 78,69% | — |
+| SURF + HOG + warna (model dipakai) | 80,33% | 86,89% |
+| MobileNetV2 ImageNet + SVM | 86,89% | 98,36% |
 
-- Kulit normal dikenali sempurna (100/100 data uji).
-- Papula dan pustula **tidak dapat dipisahkan** secara andal: pertukarannya
-  simetris (37 dan 34 kasus), dan tidak satu pun dari 12 varian fitur tambahan
-  maupun embedding pra-latih berhasil menaikkannya.
+- Kulit normal hampir sempurna (43/44 benar).
+- Papula dan pustula **tetap tidak dapat dipisahkan**: F1 46,15% dan 42,86%
+  pada SURF+HOG, 50,00% dan 58,82% pada MobileNetV2. Kesalahannya berimbang dua
+  arah.
 - Karena itu aplikasi memakai dua keputusan: jerawat/tidak sebagai keputusan
   utama, dan nama jenis lesi hanya ditampilkan saat model benar-benar yakin
   (ambang 60%). Di bawah ambang itu hasilnya "jenis belum pasti".
 
-Perbedaan angka dengan jurnal (93,33%) kemungkinan berasal dari versi dataset,
-pemilihan citra, dan cara pembagian data — bukan dari perbedaan implementasi
-tahapan. Semua angka di atas dilaporkan apa adanya.
+**Batas kepercayaan.** Data uji hanya 61 foto. Satu kesalahan menggeser akurasi
+±1,6 poin, dan untuk kelas papula/pustula ±11 poin. Cross-validation 5-fold pada
+model terpakai memberi 79,02% ± 3,80%. Angka-angka ini tidak boleh dibaca
+sebagai presisi di belakang koma.
+
+Perbedaan angka dengan jurnal (93,33%) berasal dari perbedaan dataset dan cara
+pembagian data. Semua angka di atas dilaporkan apa adanya.
 
 ## Tes
 
@@ -130,7 +150,7 @@ predict(image_path, mode="binary") -> Prediction(
     label="acne",                         # papule/pustule/non-acne/undetermined/acne
     confidence=0.96,
     probabilities={"non-acne": 0.04, "papule": 0.71, "pustule": 0.25},
-    binary_label="acne",                  # keputusan utama, akurasi 96,33%
+    binary_label="acne",                  # keputusan utama, akurasi uji 86,89%
     binary_confidence=0.96,
     undetermined=False,                   # True saat papula/pustula terlalu dekat
     roi=[x1, y1, x2, y2],                 # koordinat citra asli

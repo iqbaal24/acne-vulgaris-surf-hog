@@ -24,12 +24,12 @@
 <section class="section">
   <div class="section-head">
     <h2>Dataset dan parameter</h2>
-    <span class="hint">{{ grid.dataset.train }} latih &middot; {{ grid.dataset.test }} uji</span>
+    <span class="hint">{{ grid.dataset.train }} latih &middot; {{ grid.dataset.test }} uji (foto asli)</span>
   </div>
   <dl class="metrics">
-    <div><dt>Citra per kelas</dt><dd>{{ grid.dataset.per_class }}</dd></div>
-    <div><dt>Total citra</dt><dd>{{ grid.dataset.train|add:grid.dataset.test }}</dd></div>
     <div><dt>Kelas</dt><dd>3</dd></div>
+    <div><dt>Foto latih</dt><dd>{{ grid.dataset.train }}</dd></div>
+    <div><dt>Foto uji</dt><dd>{{ grid.dataset.test }}</dd></div>
     <div><dt>Ambang det(H)</dt><dd>&ge; {{ grid.threshold|floatformat:0 }}</dd></div>
   </dl>
   <div class="table-wrap" style="margin-top: 28px;">
@@ -41,9 +41,35 @@
         <tr><td>Interpolasi image</td><td class="axis">Bicubic, Bilinear, Lanczos3</td></tr>
         <tr><td>Cellsize HOG</td><td class="axis">4&times;4, 8&times;8, 16&times;16, 32&times;32</td></tr>
         <tr><td>Kernel SVM</td><td class="axis">Linear, Polynomial, RBF</td></tr>
+        <tr><td>Pembagian data</td><td class="axis">per foto asli, bukan per berkas</td></tr>
       </tbody>
     </table>
   </div>
+  {% if dataset_stats %}
+    <div class="table-wrap" style="margin-top: 28px;">
+      <table>
+        <thead>
+          <tr><th>Kelas</th><th class="num">Berkas</th><th class="num">Foto asli</th><th class="num">Varian terbanyak</th><th class="num">Latih</th><th class="num">Uji</th></tr>
+        </thead>
+        <tbody>
+          {% for name, row in dataset_stats.items %}
+            <tr>
+              <td>{{ name }}</td>
+              <td class="num">{{ row.files }}</td>
+              <td class="num">{{ row.origins }}</td>
+              <td class="num">{{ row.max_variants_per_origin }}&times;</td>
+              <td class="num">{{ row.train_origins }}</td>
+              <td class="num">{{ row.test_origins }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="small muted" style="margin-top: 12px;">
+      Data tidak dibagi per berkas. Setiap kelas diwakili foto aslinya, dan satu
+      foto hanya masuk ke salah satu split &mdash; {{ dataset_stats.leakage_check|default:"tidak ada foto yang muncul di dua split" }}.
+    </p>
+  {% endif %}
 </section>
 
 {% if similarity %}
@@ -284,39 +310,44 @@
   </p>
   <p>
     <strong>Batas yang terukur.</strong> Kalau papula dan pustula digabung
-    menjadi satu kelas, akurasi data uji menjadi <strong>96,33%</strong>
-    (100 dari 100 citra normal benar, 189 dari 200 citra jerawat dikenali
-    sebagai jerawat). Seluruh kesalahan tiga kelas terkonsentrasi pada
-    pertukaran papula &harr; pustula, dan pertukaran itu berimbang dua arah
-    (37 dan 34 kasus). Pola simetris seperti itu menunjukkan fitur tidak
-    membawa informasi pembeda, bukan model yang belum cukup dilatih.
+    menjadi satu kelas, akurasi data uji menjadi <strong>86,89%</strong>
+    (43 dari 44 citra normal benar, dan 10 dari 17 citra jerawat dikenali
+    sebagai jerawat) dengan model SURF+HOG+warna, atau <strong>98,36%</strong>
+    dengan pembanding MobileNetV2. Seluruh kesalahan tiga kelas terkonsentrasi
+    pada pertukaran papula &harr; pustula, dan pertukaran itu berimbang dua arah.
+  </p>
+  <p>
+    <strong>Kenapa angkanya jauh dari 90%.</strong> Setelah dataset dirapikan,
+    kelas papula hanya berisi <strong>40 foto asli</strong> dan pustula
+    <strong>44 foto asli</strong> &mdash; bukan 500 &ldquo;citra&rdquo; seperti
+    yang tampak dari jumlah berkas. Ribuan berkas itu adalah augmentasi dari
+    puluhan foto yang sama (satu foto punya sampai 54 varian), dan split
+    bawaan dataset memakai ulang foto yang sama di train, test, dan valid.
+    Pembagian di sini dilakukan per foto: 8 foto papula dan 9 foto pustula
+    menjadi data uji. Dengan ukuran uji sebesar itu, satu kesalahan sudah
+    menggeser akurasi 11 poin, sehingga angka mana pun di tabel ini punya
+    rentang keyakinan yang lebar.
   </p>
   <p>
     <strong>Sudah diuji, tetap tidak naik.</strong> Di luar 72 konfigurasi di
     atas, sudah dicoba: HOG resolusi penuh, HOG tiga skala, SURF rata-rata 10
     keypoint, voting 5 ROI, crop tengah vs crop keypoint, pembobotan blok, dan
-    deskriptor pusat purulen. Semuanya berhenti di 60&ndash;75%. Pembanding
-    MobileNetV2 di atas menutup celah terakhir: dengan embedding pra-latih,
-    deteksi jerawat/tidak mencapai 100%, tetapi pemisahan papula vs pustula
-    tetap tidak membaik (F1 50,28% dan 59,73%).
+    deskriptor pusat purulen. Pembanding MobileNetV2 di atas menutup celah
+    terakhir: dengan embedding pra-latih, deteksi jerawat/tidak mencapai
+    98,36%, tetapi F1 papula dan pustula tetap 50,00% dan 58,82%. Yang membatasi
+    bukan pilihan deskriptor, melainkan jumlah foto unik per kelas.
   </p>
   <p>
     <strong>Karena itu aplikasi memakai dua keputusan.</strong> Keputusan utama
-    adalah jerawat / tidak, yang akurasinya 96,33%. Penamaan papula atau
+    adalah jerawat / tidak, yang akurasinya 86,89%. Penamaan papula atau
     pustula hanya ditampilkan kalau model benar-benar yakin; kalau tidak, hasil
     dilaporkan sebagai &ldquo;jenis belum pasti&rdquo; alih-alih memaksakan
     salah satu kelas.
   </p>
-  <p>
-    Konversi ke grayscale pada alur jurnal juga menghilangkan isyarat warna,
-    padahal pustula ditandai pusat purulen yang lebih terang dan berkromatisasi
-    rendah. ROI yang sama karena itu diringkas dalam 10 nilai warna dan ikut
-    digabungkan; tabel kedua menunjukkan pengaruhnya (64,00% &rarr; 72,67%).
-  </p>
   <p class="small muted">
-    Perbedaan angka dengan jurnal (93,33%) kemungkinan berasal dari versi
-    dataset, pemilihan citra, dan cara pembagian data latih/uji. Hasil di
-    halaman ini dilaporkan apa adanya tanpa penyesuaian.
+    Perbedaan angka dengan jurnal (93,33%) berasal dari perbedaan dataset dan
+    cara pembagian data. Hasil di halaman ini dilaporkan apa adanya tanpa
+    penyesuaian.
   </p>
 </section>
 

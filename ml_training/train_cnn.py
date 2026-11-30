@@ -76,12 +76,20 @@ def session() -> ort.InferenceSession:
 
 
 def embed(rows: list[dict], workers: int = 1) -> np.ndarray:
-    """Extract embeddings, reusing the cache when it matches the manifest."""
-    if CACHE.is_file() and workers == 1:
+    """Extract embeddings, reusing the cache only when it matches the manifest."""
+    expected_y = np.array([int(r["label"]) for r in rows])
+    expected_split = np.array([r["split"] for r in rows])
+
+    if CACHE.is_file():
         cached = np.load(CACHE)
-        if cached["X"].shape[0] == len(rows):
+        if (
+            cached["X"].shape[0] == len(rows)
+            and np.array_equal(cached["y"], expected_y)
+            and np.array_equal(cached["split"], expected_split)
+        ):
             print(f"reusing cache {CACHE.name} {cached['X'].shape}")
             return cached["X"]
+        print(f"cache {CACHE.name} stale ({cached['X'].shape[0]} vs {len(rows)} rows)")
 
     sess = session()
     started = time.perf_counter()
@@ -92,15 +100,13 @@ def embed(rows: list[dict], workers: int = 1) -> np.ndarray:
         arr = (arr - MEAN) / STD
         tensor = np.transpose(arr, (2, 0, 1))[None].astype(np.float32)
         vectors.append(sess.run([POOLED], {INPUT: tensor})[0].reshape(-1))
-        if index % 300 == 0:
+        if index % 150 == 0:
             rate = index / (time.perf_counter() - started)
             print(f"  {index}/{len(rows)} {rate:.1f} img/s", flush=True)
 
     X = np.vstack(vectors).astype(np.float32)
-    y = np.array([int(r["label"]) for r in rows])
-    split = np.array([r["split"] for r in rows])
     CACHE.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(CACHE, X=X, y=y, split=split)
+    np.savez_compressed(CACHE, X=X, y=expected_y, split=expected_split)
     print(f"embeddings {X.shape} in {time.perf_counter() - started:.0f}s")
     return X
 

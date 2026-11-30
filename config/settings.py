@@ -144,3 +144,4 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = MAX_UPLOAD_SIZE_MB * 1024 * 1024
 ML_WEIGHTS_DIR = BASE_DIR / "ml" / "weights"
 ML_WEIGHTS_FILENAME = os.environ.get("ML_WEIGHTS_FILENAME", "svm_surf_hog.joblib")
 ML_RESULTS_DIR = BASE_DIR / "ml_training" / "results"
+ML_TRAINING_DIR = BASE_DIR / "ml_training"

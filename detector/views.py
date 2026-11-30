@@ -102,6 +102,14 @@ def research(request):
     similarity = _load_json("similarity.json")
     cnn = _load_json("cnn.json")
 
+    stats_path = Path(settings.ML_TRAINING_DIR) / "data" / "dataset_stats.json"
+    dataset_stats = None
+    if stats_path.is_file():
+        try:
+            dataset_stats = json.loads(stats_path.read_text(encoding="utf-8"))["classes"]
+        except (OSError, json.JSONDecodeError, KeyError):
+            dataset_stats = None
+
     def pivot(feature_set: str) -> list[dict]:
         if not grid:
             return []
@@ -172,6 +180,7 @@ def research(request):
             "per_class": per_class,
             "cnn": cnn,
             "cnn_matrix": cnn_matrix,
+            "dataset_stats": dataset_stats,
             "classes": labels.CLASSES,
             "display_names": labels.DISPLAY_NAMES,
             "model_ready": model_available(),

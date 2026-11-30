@@ -176,7 +176,7 @@ def main() -> None:
         "classes": CLASSES,
         "threshold": 1000.0,
         "dataset": {
-            "per_class": 500,
+            "per_class": int(min(np.bincount(y))),
             "train": int(is_train.sum()),
             "test": int(is_test.sum()),
         },
