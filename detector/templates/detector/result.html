@@ -25,7 +25,9 @@
   </div>
   <ul class="rows">
     <li>
-      <span class="name">Ada jerawat</span>
+      <span class="name">
+        {% if detection.is_acne %}Ada jerawat{% else %}Kulit normal (tidak berjerawat){% endif %}
+      </span>
       <span class="bar lead"><i style="width: {{ detection.binary_confidence_percent }}%"></i></span>
       <span class="value">{{ detection.binary_confidence_percent }}%</span>
     </li>
@@ -98,7 +100,9 @@
   <div class="section-head">
     <h2>Jenis lesi</h2>
     <span class="hint">
-      {% if detection.type_confident %}terklasifikasi{% else %}belum dapat dipastikan{% endif %}
+      {% if detection.type_confident %}terklasifikasi
+      {% elif not detection.is_acne and detection.label != "undetermined" %}kulit normal
+      {% else %}belum dapat dipastikan{% endif %}
     </span>
   </div>
   <ul class="rows">
@@ -112,7 +116,7 @@
       <li><span class="muted">Model belum terpasang, sehingga tidak ada probabilitas kelas.</span></li>
     {% endfor %}
   </ul>
-  {% if not detection.type_confident %}
+  {% if not detection.type_confident and detection.is_acne or detection.label == "undetermined" %}
     <p class="small muted" style="margin-top: 14px;">
       Papula dan pustula memiliki karakteristik visual yang sangat berdekatan
       pada dataset ini, sehingga model melaporkan hasil apa adanya daripada

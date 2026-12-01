@@ -24,11 +24,11 @@
 <section class="section">
   <div class="section-head">
     <h2>Dataset dan parameter</h2>
-    <span class="hint">{{ grid.dataset.train }} latih &middot; {{ grid.dataset.test }} uji (foto asli)</span>
+    <span class="hint">{{ grid.dataset.train }} berkas latih &middot; {{ grid.dataset.test }} foto uji</span>
   </div>
   <dl class="metrics">
     <div><dt>Kelas</dt><dd>3</dd></div>
-    <div><dt>Foto latih</dt><dd>{{ grid.dataset.train }}</dd></div>
+    <div><dt>Berkas latih</dt><dd>{{ grid.dataset.train }}</dd></div>
     <div><dt>Foto uji</dt><dd>{{ grid.dataset.test }}</dd></div>
     <div><dt>Ambang det(H)</dt><dd>&ge; {{ grid.threshold|floatformat:0 }}</dd></div>
   </dl>
@@ -54,8 +54,8 @@
         <tbody>
           {% for name, row in dataset_stats.items %}
             <tr>
-              <td>{{ name }}</td>
-              <td class="num">{{ row.files }}</td>
+              <td>{{ row.display_name }}</td>
+              <td class="num">{{ row.total_files }}</td>
               <td class="num">{{ row.origins }}</td>
               <td class="num">{{ row.max_variants_per_origin }}&times;</td>
               <td class="num">{{ row.train_origins }}</td>
@@ -67,7 +67,7 @@
     </div>
     <p class="small muted" style="margin-top: 12px;">
       Data tidak dibagi per berkas. Setiap kelas diwakili foto aslinya, dan satu
-      foto hanya masuk ke salah satu split &mdash; {{ dataset_stats.leakage_check|default:"tidak ada foto yang muncul di dua split" }}.
+      foto hanya masuk ke salah satu split &mdash; {{ leakage_check|default:"tidak ada foto yang muncul di dua split" }}.
     </p>
   {% endif %}
 </section>
@@ -195,7 +195,7 @@
       <thead>
         <tr>
           <th></th>
-          {% for name in display_names.values %}<th>{{ name }}</th>{% endfor %}
+          {% for name in class_headers %}<th>{{ name }}</th>{% endfor %}
         </tr>
       </thead>
       <tbody>
@@ -268,7 +268,7 @@
         <thead>
           <tr>
             <th></th>
-            {% for name in display_names.values %}{% if name != "Jenis belum pasti" and name != "Jerawat terdeteksi" %}<th>{{ name }}</th>{% endif %}{% endfor %}
+            {% for name in class_headers %}<th>{{ name }}</th>{% endfor %}
           </tr>
         </thead>
         <tbody>

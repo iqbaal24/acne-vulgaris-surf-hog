@@ -4,17 +4,28 @@
 <p class="eyebrow">Klasifikasi tiga kelas</p>
 <h1>Unggah foto area kulit</h1>
 <p class="lede">
-  Sistem mengekstraksi keypoint SURF, membentuk region of interest, menghitung
-  fitur tekstur HOG, lalu mengklasifikasikan citra sebagai kulit normal, papula,
-  atau pustula menggunakan SVM.
+  {% if is_cnn_backend %}
+    Sistem mengekstraksi fitur citra menggunakan MobileNetV2, lalu
+    mengklasifikasikannya sebagai kulit normal, papula, atau pustula
+    menggunakan SVM dan menandai area lesi pada foto hasil.
+  {% else %}
+    Sistem mengekstraksi keypoint SURF, membentuk region of interest, menghitung
+    fitur tekstur HOG, lalu mengklasifikasikan citra sebagai kulit normal,
+    papula, atau pustula menggunakan SVM.
+  {% endif %}
 </p>
 
 {% if not model_ready %}
   <div class="notice">
     <strong>Model belum terpasang</strong>
     Unggahan tetap tersimpan, tetapi hasil klasifikasi akan kosong. Jalankan
-    <span class="mono">python ml_training/train_svm.py</span> untuk membuat
-    <span class="mono">ml/weights/svm_surf_hog.joblib</span>.
+    {% if is_cnn_backend %}
+      <span class="mono">python ml_training/train_cnn.py</span>
+    {% else %}
+      <span class="mono">python ml_training/train_svm.py</span>
+    {% endif %}
+    untuk membuat
+    <span class="mono">ml/weights/{{ weights_filename|default:"svm_cnn.joblib" }}</span>.
   </div>
 {% endif %}
 
@@ -64,16 +75,28 @@
     <span class="hint">model yang melayani prediksi</span>
   </div>
   <ol class="steps">
-    <li><strong>Praproses.</strong> Citra RGB di-resize ke 224&times;224 dan
-      dinormalisasi dengan rata-rata serta simpangan baku ImageNet.</li>
-    <li><strong>Ekstraksi fitur.</strong> MobileNetV2 pra-latih (bobot ImageNet,
-      dijalankan lewat ONNX Runtime di CPU) menghasilkan vektor 1.280 dimensi
-      dari layer konvolusi terakhir.</li>
-    <li><strong>Klasifikasi.</strong> SVM linear memetakan vektor itu ke tiga
-      kelas: kulit normal, papula, atau pustula.</li>
-    <li><strong>Penanda.</strong> Peta aktivasi kelas (CAM) dari layer konvolusi
-      yang sama menunjukkan area yang menjadi dasar keputusan, lalu ditandai
-      lingkaran sesuai jenisnya.</li>
+    {% if is_cnn_backend %}
+      <li><strong>Praproses.</strong> Citra RGB di-resize ke 224&times;224 dan
+        dinormalisasi dengan rata-rata serta simpangan baku ImageNet.</li>
+      <li><strong>Ekstraksi fitur.</strong> MobileNetV2 pra-latih (bobot ImageNet,
+        dijalankan lewat ONNX Runtime di CPU) menghasilkan vektor 1.280 dimensi
+        dari layer konvolusi terakhir.</li>
+      <li><strong>Klasifikasi.</strong> SVM linear memetakan vektor itu ke tiga
+        kelas: kulit normal, papula, atau pustula.</li>
+      <li><strong>Penanda.</strong> Peta aktivasi kelas (CAM) dari layer konvolusi
+        yang sama membantu memperingkatkan bercak merah hasil deteksi lokal,
+        lalu ditandai lingkaran sesuai jenisnya.</li>
+    {% else %}
+      <li><strong>Praproses.</strong> Citra RGB dikonversi ke grayscale dan
+        di-resize ke 256&times;256 piksel.</li>
+      <li><strong>Ekstraksi fitur SURF &amp; HOG.</strong> Detektor Hessian SURF
+        menentukan keypoint (<span class="mono">det(H) &ge; 1000</span>) dan ROI,
+        lalu fitur tekstur HOG dan ringkasan warna diekstraksi dari ROI.</li>
+      <li><strong>Klasifikasi.</strong> SVM memetakan vektor fitur gabungan ke
+        tiga kelas: kulit normal, papula, atau pustula.</li>
+      <li><strong>Penanda.</strong> Detektor bercak lokal menandai area lesi
+        dengan lingkaran sesuai kelas hasil prediksi.</li>
+    {% endif %}
   </ol>
   <p class="small muted" style="margin-top: 14px;">
     Alur penelitian asli (SURF + HOG + SVM) tetap tersedia dan dapat diukur di

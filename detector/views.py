@@ -50,6 +50,8 @@ def index(request):
         {
             "form": form,
             "model_ready": model_available(),
+            "weights_filename": settings.ML_WEIGHTS_FILENAME,
+            "is_cnn_backend": settings.ML_WEIGHTS_FILENAME == "svm_cnn.joblib",
             "recent": Detection.objects.all()[:3],
         },
     )
@@ -105,21 +107,44 @@ def research(request):
 
     stats_path = Path(settings.ML_TRAINING_DIR) / "data" / "dataset_stats.json"
     dataset_stats = None
+    leakage_check = None
     if stats_path.is_file():
         try:
-            dataset_stats = json.loads(stats_path.read_text(encoding="utf-8"))["classes"]
-        except (OSError, json.JSONDecodeError, KeyError):
+            raw_stats = json.loads(stats_path.read_text(encoding="utf-8"))
+            leakage_check = raw_stats.get("leakage_check")
+            dataset_stats = {}
+            for key, entry in raw_stats["classes"].items():
+                total_files = entry.get("files")
+                if total_files is None:
+                    total_files = entry.get("train_files", 0) + entry.get("test_files", 0)
+                dataset_stats[key] = {
+                    **entry,
+                    "display_name": labels.DISPLAY_NAMES.get(key, key),
+                    "total_files": total_files,
+                }
+        except (OSError, json.JSONDecodeError, KeyError, TypeError):
             dataset_stats = None
+            leakage_check = None
 
     def pivot(feature_set: str) -> list[dict]:
         if not grid:
             return []
+        winner = grid.get("journal_best") if feature_set == "journal" else grid.get("best")
+        winner_key = (
+            (winner["interpolation"], winner["cellsize"], winner["kernel"])
+            if winner
+            else None
+        )
         rows: dict[tuple[str, int], dict] = {}
         for row in grid["configs"]:
             if row["feature_set"] != feature_set:
                 continue
             key = (row["interpolation"], row["cellsize"])
-            rows.setdefault(key, {})[row["kernel"]] = row
+            is_best = (
+                winner_key is not None
+                and (row["interpolation"], row["cellsize"], row["kernel"]) == winner_key
+            )
+            rows.setdefault(key, {})[row["kernel"]] = {**row, "is_best": is_best}
         out = []
         for (interpolation, cellsize), kernels in sorted(rows.items()):
             out.append(
@@ -135,14 +160,15 @@ def research(request):
             )
         return out
 
+    class_headers = [labels.DISPLAY_NAMES[c] for c in labels.CLASSES]
+
     matrix = []
     per_class = []
     if best:
-        names = [labels.DISPLAY_NAMES[c] for c in labels.CLASSES]
         for index, row in enumerate(best["confusion_matrix"]):
             matrix.append(
                 {
-                    "name": names[index],
+                    "name": class_headers[index],
                     "cells": [
                         {"value": value, "is_diagonal": i == index}
                         for i, value in enumerate(row)
@@ -156,11 +182,10 @@ def research(request):
 
     cnn_matrix = []
     if cnn and cnn.get("best"):
-        names = [labels.DISPLAY_NAMES[c] for c in labels.CLASSES]
         for index, row in enumerate(cnn["best"]["confusion_matrix"]):
             cnn_matrix.append(
                 {
-                    "name": names[index],
+                    "name": class_headers[index],
                     "cells": [
                         {"value": value, "is_diagonal": i == index}
                         for i, value in enumerate(row)
@@ -182,7 +207,9 @@ def research(request):
             "cnn": cnn,
             "cnn_matrix": cnn_matrix,
             "dataset_stats": dataset_stats,
+            "leakage_check": leakage_check,
             "classes": labels.CLASSES,
+            "class_headers": class_headers,
             "display_names": labels.DISPLAY_NAMES,
             "model_ready": model_available(),
         },
