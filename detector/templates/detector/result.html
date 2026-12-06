@@ -41,24 +41,23 @@
 
 <figure class="figure">
   {% if detection.result_image %}
-    <img src="{{ detection.result_image.url }}" alt="Foto dengan penanda area">
-    {% if detection.regions %}
+    <img src="{{ detection.result_image.url }}" alt="Foto dengan kotak penanda lesi">
+    {% if detection.lesions %}
       <figcaption>
-        <span class="legend-dot" style="background: {{ detection.marker_color }}"></span>
-        <strong>{{ detection.marker_label }}</strong> &mdash; {{ detection.regions|length }}
-        bercak terdeteksi, ditandai lingkaran
-        <span style="color: {{ detection.marker_color }}">berwarna ini</span>.
-        Ukuran lingkaran mengikuti ukuran bercaknya.
+        <strong>{{ detection.lesion_total }} lesi</strong> terdeteksi oleh
+        {{ detection.boxes_drawn_by }}, masing-masing dalam kotak berwarna sesuai
+        jenisnya. Rincian per jenis ada di bawah gambar.
       </figcaption>
     {% elif detection.is_acne %}
       <figcaption>
-        Model mendeteksi jerawat, tetapi tidak ada bercak yang lolos ambang
-        deteksi pada citra ini. Keputusan tetap berlaku untuk seluruh citra;
-        ketiadaan lingkaran bukan berarti tidak ada jerawat.
+        Model menyatakan ada jerawat, tetapi {{ detection.boxes_drawn_by }}
+        tidak menemukan lesi yang lolos ambang keyakinan pada citra ini.
+        Keputusan tetap berlaku untuk seluruh citra; ketiadaan kotak bukan
+        berarti tidak ada jerawat.
       </figcaption>
     {% else %}
       <figcaption>
-        Tidak ada bercak yang ditandai karena model menyatakan kulit tidak
+        Tidak ada kotak yang digambar karena model menyatakan kulit tidak
         berjerawat.
       </figcaption>
     {% endif %}
@@ -68,20 +67,51 @@
   {% endif %}
 </figure>
 
+{% if detection.lesion_counts %}
 <section class="section">
   <div class="section-head">
-    <h2>Arti warna penanda</h2>
+    <h2>Lesi per jenis</h2>
+    <span class="hint">{{ detection.lesion_total }} kotak</span>
+  </div>
+  <ul class="rows">
+    {% for row in detection.lesion_counts %}
+      <li>
+        <span class="name">
+          <span class="legend-dot" style="background: {{ row.color }}"></span>
+          {{ row.name }}
+        </span>
+        <span class="bar lead"><i style="width: {% widthratio row.count detection.lesion_total 100 %}%"></i></span>
+        <span class="value">{{ row.count }}</span>
+      </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="section">
+  <div class="section-head">
+    <h2>Arti warna kotak</h2>
   </div>
   <ul class="legend-list">
     <li>
       <span class="legend-dot" style="background: #b23a2c"></span>
       <span class="legend-name">Papula</span>
-      <span class="legend-note">lingkaran merah bata</span>
+      <span class="legend-note">inflamasi padat, tanpa nanah</span>
     </li>
     <li>
       <span class="legend-dot" style="background: #bf9126"></span>
       <span class="legend-name">Pustula</span>
-      <span class="legend-note">lingkaran kuning amber</span>
+      <span class="legend-note">inflamasi dengan nanah</span>
+    </li>
+    <li>
+      <span class="legend-dot" style="background: #7d3f98"></span>
+      <span class="legend-name">Nodul / kista</span>
+      <span class="legend-note">lesi lebih dalam dan lebih besar</span>
+    </li>
+    <li>
+      <span class="legend-dot" style="background: #4a6d8c"></span>
+      <span class="legend-name">Komedo</span>
+      <span class="legend-note">whitehead / blackhead, non-inflamasi</span>
     </li>
     <li>
       <span class="legend-dot legend-dot--empty"></span>
@@ -90,9 +120,8 @@
     </li>
   </ul>
   <p class="small muted" style="margin-top: 14px;">
-    Warna mengikuti jenis yang diprediksi untuk <em>citra ini</em>. Model
-    menilai seluruh citra, jadi semua lingkaran pada satu foto memakai warna yang
-    sama; warna berbeda muncul antar foto dengan jenis berbeda.
+    Warna mengikuti jenis yang diprediksi untuk <em>masing-masing lesi</em>, jadi
+    satu foto bisa memuat beberapa warna sekaligus.
   </p>
 </section>
 

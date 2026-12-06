@@ -10,6 +10,8 @@ class Detection(models.Model):
         ("non-acne", labels.DISPLAY_NAMES["non-acne"]),
         ("papule", labels.DISPLAY_NAMES["papule"]),
         ("pustule", labels.DISPLAY_NAMES["pustule"]),
+        ("nodule", labels.DISPLAY_NAMES["nodule"]),
+        ("comedone", labels.DISPLAY_NAMES["comedone"]),
         ("undetermined", labels.DISPLAY_NAMES["undetermined"]),
         ("acne", labels.DISPLAY_NAMES["acne"]),
     ]
@@ -32,8 +34,10 @@ class Detection(models.Model):
     keypoints = models.PositiveIntegerField(default=0)
     strongest = models.FloatField(default=0.0)
 
-    # Class-activation markers drawn on the photo, in a 512-px canvas.
-    regions = models.JSONField(default=list, blank=True)
+    # One box per detected lesion, in upload pixels: {label, confidence, box}.
+    lesions = models.JSONField(default=list, blank=True)
+    # Which model drew the boxes: "yolo" (trained detector) or "heuristic".
+    detector = models.CharField(max_length=12, default="none")
 
     inference_ms = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -75,8 +79,27 @@ class Detection(models.Model):
         return sorted(rows, key=lambda row: row[1], reverse=True)
 
     @property
+    def lesion_counts(self):
+        """Per-type totals for the legend, derived from the stored boxes."""
+        from ml import cam
+
+        return cam.legend_entries(self.lesions or [])
+
+    @property
+    def lesion_total(self):
+        return len(self.lesions or [])
+
+    @property
+    def boxes_drawn_by(self):
+        """Human-readable name of the model that produced the boxes."""
+        return {
+            "yolo": "detektor YOLO terlatih",
+            "heuristic": "detektor bercak heuristik",
+        }.get(self.detector, "tidak ada")
+
+    @property
     def marker_color(self):
-        """Hex colour for this detection's markers, matching the drawn circles."""
+        """Hex colour for this detection's verdict chip."""
         from ml import cam
 
         red, green, blue = cam.marker_color(

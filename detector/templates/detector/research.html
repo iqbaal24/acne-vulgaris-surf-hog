@@ -300,6 +300,69 @@
 
 <section class="section">
   <div class="section-head">
+    <h2>Detektor lesi: YOLOv8n</h2>
+    <span class="hint">kotak + jenis per lesi</span>
+  </div>
+  {% if yolo %}
+    <p class="lede" style="margin-bottom: 20px;">
+      Klasifier di atas menjawab pertanyaan untuk <em>seluruh citra</em>. Detektor
+      menjawab pertanyaan yang berbeda untuk <em>tiap lesi</em>: di mana kotaknya,
+      dan jenis apa. Model dilatih pada anotasi tingkat lesi, bukan pada label per
+      foto, sehingga penamaan jenisnya berdiri di atas piksel lesi itu sendiri.
+    </p>
+    <dl class="metrics">
+      <div>
+        <dt>mAP@50</dt>
+        <dd>{{ yolo.map50|floatformat:4 }}</dd>
+      </div>
+      <div>
+        <dt>mAP@50&ndash;95</dt>
+        <dd>{{ yolo.map50_95|floatformat:4 }}</dd>
+      </div>
+      <div>
+        <dt>Precision</dt>
+        <dd>{{ yolo.precision|floatformat:4 }}</dd>
+      </div>
+      <div>
+        <dt>Recall</dt>
+        <dd>{{ yolo.recall|floatformat:4 }}</dd>
+      </div>
+      <div>
+        <dt>Resolusi latih</dt>
+        <dd>{{ yolo.imgsz }} <small>px</small></dd>
+      </div>
+      <div>
+        <dt>Split evaluasi</dt>
+        <dd><span class="small">{{ yolo.split }}</span></dd>
+      </div>
+    </dl>
+
+    <div class="table-wrap" style="margin-top: 24px;">
+      <table>
+        <thead>
+          <tr><th>Jenis lesi</th><th class="num">mAP@50&ndash;95</th></tr>
+        </thead>
+        <tbody>
+          {% for row in yolo.per_class %}
+            <tr>
+              <td>{{ row.name }}</td>
+              <td class="num">{{ row.map50_95|floatformat:4 }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="muted">
+      Jalankan <span class="mono">python ml_training/train_yolo.py</span> lalu
+      <span class="mono">python ml_training/export_detector.py</span> untuk
+      menghasilkan angka detektor.
+    </p>
+  {% endif %}
+</section>
+
+<section class="section">
+  <div class="section-head">
     <h2>Catatan atas hasil</h2>
   </div>
   <p>

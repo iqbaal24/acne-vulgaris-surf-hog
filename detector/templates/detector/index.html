@@ -83,9 +83,6 @@
         dari layer konvolusi terakhir.</li>
       <li><strong>Klasifikasi.</strong> SVM linear memetakan vektor itu ke tiga
         kelas: kulit normal, papula, atau pustula.</li>
-      <li><strong>Penanda.</strong> Peta aktivasi kelas (CAM) dari layer konvolusi
-        yang sama membantu memperingkatkan bercak merah hasil deteksi lokal,
-        lalu ditandai lingkaran sesuai jenisnya.</li>
     {% else %}
       <li><strong>Praproses.</strong> Citra RGB dikonversi ke grayscale dan
         di-resize ke 256&times;256 piksel.</li>
@@ -94,14 +91,19 @@
         lalu fitur tekstur HOG dan ringkasan warna diekstraksi dari ROI.</li>
       <li><strong>Klasifikasi.</strong> SVM memetakan vektor fitur gabungan ke
         tiga kelas: kulit normal, papula, atau pustula.</li>
-      <li><strong>Penanda.</strong> Detektor bercak lokal menandai area lesi
-        dengan lingkaran sesuai kelas hasil prediksi.</li>
     {% endif %}
+    <li><strong>Deteksi lesi.</strong> YOLOv8 yang dilatih pada 2.973 foto
+      ber-anotasi menemukan setiap lesi, menggambar kotak pada posisinya, dan
+      menamai jenisnya: papula, pustula, nodul/kista, atau komedo. Tahap ini
+      berjalan terlepas dari backend klasifikasi yang dipakai.</li>
   </ol>
   <p class="small muted" style="margin-top: 14px;">
-    Alur penelitian asli (SURF + HOG + SVM) tetap tersedia dan dapat diukur di
-    halaman <a href="{% url 'detector:research' %}">Penelitian</a>. Model itu
-    mencapai 80,33% pada data uji, sedangkan MobileNetV2 + SVM mencapai 90,16%.
+    Dua model menjawab dua pertanyaan berbeda: klasifier menilai <em>seluruh
+    citra</em> (ada jerawat atau tidak), YOLO menilai <em>tiap lesi</em> (di mana
+    dan jenis apa). Alur penelitian asli (SURF + HOG + SVM) tetap tersedia dan
+    dapat diukur di halaman <a href="{% url 'detector:research' %}">Penelitian</a>.
+    Model itu mencapai 80,33% pada data uji, sedangkan MobileNetV2 + SVM
+    mencapai 90,16%.
   </p>
 </section>
 

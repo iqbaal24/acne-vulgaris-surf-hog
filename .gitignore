@@ -2,6 +2,7 @@
 __pycache__/
 *.py[cod]
 .venv/
+.venv-yolo/
 venv/
 *.egg-info/
 
@@ -37,3 +38,10 @@ ml_training/diagnose.py
 .vscode/
 .idea/
 .DS_Store
+
+# YOLO pretrained base weights (downloaded by ultralytics)
+yolov8n.pt
+ml_training/yolov8n.pt
+
+# Generated previews from verify_detector.py
+ml_training/results/detector_preview.jpg
