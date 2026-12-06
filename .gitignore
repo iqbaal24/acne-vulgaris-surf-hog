@@ -22,8 +22,12 @@ ml/weights/*
 archive.zip
 *.zip
 
-# Training data (thousands of images, downloaded separately)
-ml_training/data/
+# Training data (thousands of images, downloaded separately).
+# The dataset config template is the one file inside data/ that must be tracked:
+# ml_training/dataset_config.py reads it on every machine, so a clone without it
+# cannot build the resolved yaml and training dies with FileNotFoundError.
+ml_training/data/*
+!ml_training/data/acne04.yaml
 ml_training/runs/
 ml_training/*.ipynb_checkpoints/
 ml_training/*.log

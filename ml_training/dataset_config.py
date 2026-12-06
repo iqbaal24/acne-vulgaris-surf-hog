@@ -38,7 +38,13 @@ def dataset_yaml(force: bool = False) -> Path:
             f"--unzip -p {root}"
         )
 
-    body = TEMPLATE.read_text()
+    body = TEMPLATE.read_text() if TEMPLATE.is_file() else None
+    if body is None:
+        raise SystemExit(
+            f"dataset config template missing: {TEMPLATE}\n"
+            "it is tracked in git, so this means the checkout is incomplete:\n"
+            "  git checkout -- ml_training/data/acne04.yaml"
+        )
     if not force and RESOLVED.is_file():
         # Regenerate when the data moved (different machine, different mount).
         current = RESOLVED.read_text()
