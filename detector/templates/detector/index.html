@@ -101,9 +101,68 @@
     Dua model menjawab dua pertanyaan berbeda: klasifier menilai <em>seluruh
     citra</em> (ada jerawat atau tidak), YOLO menilai <em>tiap lesi</em> (di mana
     dan jenis apa). Alur penelitian asli (SURF + HOG + SVM) tetap tersedia dan
-    dapat diukur di halaman <a href="{% url 'detector:research' %}">Penelitian</a>.
-    Model itu mencapai 80,33% pada data uji, sedangkan MobileNetV2 + SVM
-    mencapai 90,16%.
+    diukur di halaman <a href="{% url 'detector:research' %}">Penelitian</a>:
+    {% if surf_best and cnn_best %}
+      akurasi data uji {{ surf_best.test_accuracy|floatformat:2 }}% untuk
+      SURF + HOG + SVM, {{ cnn_best.test_accuracy|floatformat:2 }}% untuk
+      MobileNetV2 + SVM pada split yang sama.
+    {% else %}
+      rinciannya beserta matriks konfusi ada di sana.
+    {% endif %}
+  </p>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <h2>Alur penelitian: SURF + HOG + SVM</h2>
+    <span class="hint">reproduksi jurnal</span>
+  </div>
+  <ol class="steps">
+    <li><strong>Keypoint SURF.</strong> Citra RGB dikonversi ke grayscale dan
+      di-resize ke 256&times;256, lalu detektor Hessian menerima titik dengan
+      <span class="mono">det(H) &ge; 1000</span>. Titik terkuat pada skala kecil
+      dipakai sebagai pusat region of interest &mdash; skala kasar selalu menang
+      dan jatuh di tepi hidung atau garis rambut, bukan di lesi.</li>
+    <li><strong>Deskriptor HOG + warna.</strong> ROI dibagi menjadi sel, histogram
+      gradien berorientasi dihitung per sel, lalu ditambah ringkasan warna dari
+      ROI yang sama. Warna bukan hiasan: inti purulen dan papula padat punya
+      kroma berbeda, dan konversi grayscale membuangnya.</li>
+    <li><strong>Klasifikasi SVM.</strong> Vektor fitur digabung, diskalakan, lalu
+      dipetakan ke tiga kelas (kulit normal, papula, pustula) oleh SVM.</li>
+  </ol>
+  {% if surf_best %}
+  <dl class="metrics">
+    <div>
+      <dt>Akurasi uji</dt>
+      <dd>{{ surf_best.test_accuracy|floatformat:2 }}<small>%</small></dd>
+    </div>
+    <div>
+      <dt>5-fold CV</dt>
+      <dd>{{ surf_best.cv_mean|floatformat:2 }} <small>&plusmn; {{ surf_best.cv_std|floatformat:2 }}</small></dd>
+    </div>
+    <div>
+      <dt>Konfigurasi</dt>
+      <dd><span class="small">{{ surf_best.interpolation }} &middot; cellsize {{ surf_best.cellsize }} &middot; {{ surf_best.kernel|upper }}</span></dd>
+    </div>
+    <div>
+      <dt>Dimensi fitur</dt>
+      <dd>{{ surf_best.features }}</dd>
+    </div>
+  </dl>
+  {% endif %}
+  <p class="small muted" style="margin-top: 14px;">
+    {% if is_cnn_backend %}
+      Alur ini adalah reproduksi alur penelitian dan tidak memutuskan vonis di
+      halaman ini &mdash; MobileNetV2 + SVM yang melayani, karena akurasinya
+      lebih tinggi pada data uji yang sama. Untuk menjalankan aplikasi dengan
+      alur SURF + HOG:
+      <span class="mono">ML_WEIGHTS_FILENAME=svm_surf_hog.joblib python manage.py runserver</span>.
+    {% else %}
+      Aplikasi sedang berjalan dengan alur ini: setiap vonis di halaman ini
+      berasal dari vektor SURF + HOG + warna di atas.
+    {% endif %}
+    Grid interpolasi &times; cellsize &times; kernel beserta matriks konfusinya ada
+    di <a href="{% url 'detector:research' %}">Penelitian</a>.
   </p>
 </section>
 
@@ -119,7 +178,7 @@
         <img src="{{ d.image.url }}" alt="">
         <div class="meta">
           <a class="subject" href="{% url 'detector:result' d.pk %}">{{ d.display_label }}</a>
-          <div class="sub">{{ d.confidence_percent }}% keyakinan &middot; {{ d.keypoints }} keypoint</div>
+          <div class="sub">{{ d.confidence_percent }}% keyakinan &middot; {{ d.keypoints_display }} keypoint</div>
         </div>
         <div class="stamp">{{ d.created_at|date:"j M, H:i" }}</div>
       </li>

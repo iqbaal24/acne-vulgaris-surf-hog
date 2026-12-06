@@ -30,7 +30,7 @@
         <div class="meta">
           <a class="subject" href="{% url 'detector:result' d.pk %}">{{ d.display_label }}</a>
           <div class="sub">
-            {{ d.confidence_percent }}% keyakinan &middot; {{ d.keypoints }} keypoint
+            {{ d.confidence_percent }}% keyakinan &middot; {{ d.keypoints_display }} keypoint
             &middot; {{ d.inference_ms }} ms
           </div>
         </div>

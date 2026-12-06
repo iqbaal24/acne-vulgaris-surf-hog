@@ -70,6 +70,21 @@ class Detection(models.Model):
         return round(self.confidence * 100, 1)
 
     @property
+    def keypoints_display(self):
+        """Keypoint count for the UI, marked when it hit the extraction cap.
+
+        `features.keypoints()` stops at MAX_KEYPOINTS, so a face that yields 400
+        and one that yields 210 both store 200. Printing the bare number reads
+        as a measurement that never moves; "≥200" says what was actually
+        measured.
+        """
+        from ml.features import MAX_KEYPOINTS
+
+        if self.keypoints >= MAX_KEYPOINTS:
+            return f"≥{MAX_KEYPOINTS}"
+        return str(self.keypoints)
+
+    @property
     def ranked_probabilities(self):
         """[(display name, percent)] sorted from the most likely class down."""
         rows = [

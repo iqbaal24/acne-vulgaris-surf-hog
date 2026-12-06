@@ -52,7 +52,8 @@ def index(request):
             "form": form,
             "model_ready": model_available(),
             "weights_filename": settings.ML_WEIGHTS_FILENAME,
-            "is_cnn_backend": settings.ML_WEIGHTS_FILENAME == "svm_cnn.joblib",
+            "surf_best": _load_json("best.json"),
+            "cnn_best": (_load_json("cnn.json") or {}).get("best"),
             "recent": Detection.objects.all()[:3],
         },
     )

@@ -43,6 +43,10 @@ ml_training/diagnose.py
 .idea/
 .DS_Store
 
+# Screenshots pasted into the repo root by mistake
+/Pasted image*.png
+/screencapture-*.png
+
 # YOLO pretrained base weights (downloaded by ultralytics)
 yolov8n.pt
 ml_training/yolov8n.pt
