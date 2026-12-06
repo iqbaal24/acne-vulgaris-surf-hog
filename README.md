@@ -60,7 +60,11 @@ ml/
   weights/              yolo_lesions.onnx, svm_cnn.joblib (tidak di-commit)
 ml_training/
   train_yolo.py         latih YOLOv8n, ekspor ONNX + sidecar JSON
+  export_detector.py    evaluasi split test + ekspor ke ml/weights (satu langkah)
   verify_detector.py    uji bolak-balik ekspor ONNX lewat ml/yolo.py
+  smoke_app.py          unggah foto nyata lewat Django, cetak hasil yang dilihat user
+  dataset_config.py     tulis acne04.yaml dengan path absolut sesuai mesin ini
+  colab_train_yolo.ipynb  notebook Colab: latih 640 px di GPU, unduh hasilnya
   bench_yolo.py         ukur biaya epoch di CPU ini sebelum menentukan anggaran
   prepare_dataset.py    susun 500/500/500 citra + split 80/20
   build_features.py     ekstraksi fitur paralel untuk seluruh dataset
@@ -117,6 +121,45 @@ Dataset butuh kredensial Kaggle (`~/.kaggle/kaggle.json` atau
 PRO 2500U, 8 thread, tanpa GPU) satu epoch 2.973 gambar pada `imgsz=320`,
 batch 32, `cache=ram` memakan **±14 menit**; `--hours 3.5` menghasilkan sekitar
 15 epoch dan checkpoint terbaik yang tersedia disimpan.
+
+Sebelum menjalankan training panjang, uji dulu pipeline-nya dalam satu menit:
+
+```bash
+.venv-yolo/bin/python ml_training/train_yolo.py \
+    --fraction 0.03 --epochs 1 --hours 0 --name smoke_check --no-export
+```
+
+### Melatih di Colab (GPU) — untuk hasil yang layak
+
+Model CPU di atas berhenti di mAP@50 0,146 karena lesi hanya puluhan piksel pada
+`imgsz=320`. GPU mengubah anggaran itu sepenuhnya: `imgsz=640` dengan 100 epoch
+di T4 memakan 3–6 jam, bukan berhari-hari.
+
+Buka notebook yang sudah disiapkan:
+
+```
+ml_training/colab_train_yolo.ipynb
+```
+
+atau langsung dari GitHub:
+
+```
+https://colab.research.google.com/github/iqbaal24/acne-vulgaris-surf-hog/blob/main/ml_training/colab_train_yolo.ipynb
+```
+
+Isinya: cek GPU → clone repo → install `requirements-training.txt` → token
+Kaggle lewat `getpass` → unduh dataset → latih `imgsz=640 --epochs 100 --hours 0`
+→ evaluasi test + ekspor ONNX → unduh tiga file hasil. Bagian terakhir
+menjelaskan cara memasangnya ke repo lokal dan memverifikasinya.
+
+Dua hal yang sengaja diatur berbeda di Colab:
+
+- **`--hours 0`**, bukan batas waktu. Jadwal LR dibangun dari jumlah epoch, jadi
+  run yang dipotong menyimpan checkpoint terbaik tetapi berhenti dengan LR masih
+  tinggi. Terukur: run 8 epoch dipotong di 3,5 jam mencapai mAP@50 0,117,
+  sedangkan run 9 epoch yang dibiarkan selesai mencapai 0,164 pada data yang sama.
+- **`--cache ram` dengan `--batch 32`**. Cache 640 px memakan ±4 GB RAM (Colab
+  punya 12,7 GB); batch 32 muat di T4 16 GB. Turunkan ke 16 bila CUDA OOM.
 
 ### Melatih klasifier
 

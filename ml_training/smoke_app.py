@@ -27,8 +27,9 @@ from django.test import Client  # noqa: E402
 from django.urls import reverse  # noqa: E402
 
 from detector.models import Detection  # noqa: E402
+from dataset_config import data_dir  # noqa: E402
 
-DATA = PROJECT / "ml_training" / "data" / "yolo-acne04" / "test" / "images"
+DATA = data_dir() / "test" / "images"
 
 
 def main() -> None:

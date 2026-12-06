@@ -17,11 +17,13 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
+from dataset_config import data_dir
+
 ROOT = Path(__file__).resolve().parent
 PROJECT = ROOT.parent
 sys.path.insert(0, str(PROJECT))
 
-DATA = ROOT / "data" / "yolo-acne04"
+DATA = data_dir()
 NAMES = ["nodules and cysts", "papules", "pustules", "whitehead and blackhead"]
 PREVIEW = ROOT / "results" / "detector_preview.jpg"
 

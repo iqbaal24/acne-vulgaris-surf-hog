@@ -9,8 +9,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+from dataset_config import dataset_yaml
+
 ROOT = Path(__file__).resolve().parent
 RUNS = ROOT / "runs"
+DATA = dataset_yaml()
 
 
 def run(name: str, imgsz: int, fraction: float, bs: int, cache: str, epochs: int = 1) -> dict:
@@ -19,7 +22,7 @@ import time
 from ultralytics import YOLO
 m = YOLO("yolov8n.pt")
 opts = dict(
-    data={str(ROOT / 'data' / 'acne04.yaml')!r},
+    data={str(DATA)!r},
     imgsz={imgsz}, epochs={epochs}, workers=2, device="cpu",
     fraction={fraction}, val=False, plots=False, verbose=False,
     project={str(RUNS)!r}, name={name!r}, exist_ok=True, cache={cache!r},

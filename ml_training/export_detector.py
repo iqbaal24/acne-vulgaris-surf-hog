@@ -15,17 +15,18 @@ import json
 import shutil
 from pathlib import Path
 
+from dataset_config import dataset_yaml
+
 ROOT = Path(__file__).resolve().parent
 PROJECT = ROOT.parent
-DATA = ROOT / "data" / "acne04.yaml"
 WEIGHTS = PROJECT / "ml" / "weights"
 RESULTS = ROOT / "results"
 
 
-def evaluate(model, imgsz: int) -> dict:
+def evaluate(model, imgsz: int, device: str) -> dict:
     """Per-class and overall box metrics on the test split."""
-    metrics = model.val(data=str(DATA), split="test", imgsz=imgsz, device="cpu",
-                        plots=False, verbose=False)
+    metrics = model.val(data=str(dataset_yaml()), split="test", imgsz=imgsz,
+                        device=device, plots=False, verbose=False)
     box = metrics.box
     names = model.names if isinstance(model.names, dict) else dict(enumerate(model.names))
 
@@ -49,6 +50,7 @@ def main() -> None:
     parser.add_argument("--weights",
                         default=str(ROOT / "runs" / "acne_yolo320" / "weights" / "best.pt"))
     parser.add_argument("--imgsz", type=int, default=320)
+    parser.add_argument("--device", default="auto", help="'auto' | 'cpu' | '0'")
     parser.add_argument("--skip-eval", action="store_true")
     args = parser.parse_args()
 
@@ -60,8 +62,13 @@ def main() -> None:
 
     model = YOLO(str(weights))
 
+    device = args.device
+    if device == "auto":
+        import torch
+        device = "0" if torch.cuda.is_available() else "cpu"
+
     if not args.skip_eval:
-        summary = evaluate(model, args.imgsz)
+        summary = evaluate(model, args.imgsz, device)
         RESULTS.mkdir(parents=True, exist_ok=True)
         (RESULTS / "yolo.json").write_text(json.dumps(summary, indent=2))
         print(f"mAP50={summary['map50']:.4f}  mAP50-95={summary['map50_95']:.4f}  "
