@@ -75,7 +75,12 @@ def main() -> None:
     if not MODEL.is_file():
         raise SystemExit(f"missing backbone: {MODEL}")
 
-    rows = list(csv.DictReader(open(BASE / "data" / "manifest.csv")))
+    with open(BASE / "data" / "manifest.csv", newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    test_manifest = BASE / "data" / "manifest_test.csv"
+    if test_manifest.is_file():
+        with open(test_manifest, newline="", encoding="utf-8") as f:
+            rows.extend(csv.DictReader(f))
     sess = session()
 
     X = np.vstack([pooled_features(sess, ROOT / r["path"]) for r in rows])

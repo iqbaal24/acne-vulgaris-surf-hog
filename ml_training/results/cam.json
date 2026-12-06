@@ -1,21 +1,21 @@
 {
   "probe": "LinearSVC on MobileNetV2 pooled conv features (for CAM)",
-  "test_accuracy": 83.61,
+  "test_accuracy": 93.44,
   "confusion_matrix": [
     [
-      42,
-      1,
-      1
+      44,
+      0,
+      0
     ],
     [
-      1,
-      5,
+      0,
+      6,
       2
     ],
     [
       0,
-      5,
-      4
+      2,
+      7
     ]
   ],
   "classes": [
