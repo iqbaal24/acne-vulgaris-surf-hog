@@ -2,6 +2,7 @@
 __pycache__/
 *.py[cod]
 .venv/
+.venv-yolo/
 venv/
 *.egg-info/
 
@@ -21,8 +22,12 @@ db.sqlite3-journal
 archive.zip
 *.zip
 
-# Training data (thousands of images, downloaded separately)
-ml_training/data/
+# Training data (thousands of images, downloaded separately).
+# The dataset config template is the one file inside data/ that must be tracked:
+# ml_training/dataset_config.py reads it on every machine, so a clone without it
+# cannot build the resolved yaml and training dies with FileNotFoundError.
+ml_training/data/*
+!ml_training/data/acne04.yaml
 ml_training/runs/
 ml_training/*.ipynb_checkpoints/
 ml_training/*.log
@@ -37,3 +42,14 @@ ml_training/diagnose.py
 .vscode/
 .idea/
 .DS_Store
+
+# Screenshots pasted into the repo root by mistake
+/Pasted image*.png
+/screencapture-*.png
+
+# YOLO pretrained base weights (downloaded by ultralytics)
+yolov8n.pt
+ml_training/yolov8n.pt
+
+# Generated previews from verify_detector.py
+ml_training/results/detector_preview.jpg

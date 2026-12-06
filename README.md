@@ -1,27 +1,47 @@
-# Deteksi Acne Vulgaris — SURF + HOG + SVM
+# Deteksi Acne Vulgaris — YOLO + SVM
 
-Aplikasi web untuk mengklasifikasikan citra kulit ke dalam tiga kelas —
-**kulit normal**, **papula**, dan **pustula** — berdasarkan alur penelitian
-*Analisis Kinerja Ekstraksi Fitur Speeded Up Robust Features (SURF) dan
-Histogram of Oriented Gradients (HOG) pada Deteksi Acne Vulgaris*
-(Amirul Luthfi, Mutiara Ali — Jurnal Andalas: Rekayasa dan Penerapan Teknologi,
-Vol. 06 No. 01, 2026).
+Aplikasi web yang **menemukan letak setiap jerawat** (bounding box), **menamai
+jenisnya**, dan **memutuskan apakah foto ini berjerawat** sama sekali.
+
+Dua model, dua pertanyaan:
+
+| Model | Pertanyaan | Keluaran |
+|---|---|---|
+| **YOLOv8n** (`ml_training/train_yolo.py`) | Di mana lesinya, dan jenis apa? | Satu kotak per lesi + label papula / pustula / nodul-kista / komedo |
+| **MobileNetV2 + SVM** (`ml_training/train_cnn.py`) | Foto ini berjerawat atau tidak? | Keputusan biner, akurasi uji 98,36% |
+
+Pemisahan ini disengaja. Detektor menilai **tiap lesi** pada pikselnya sendiri,
+sehingga penamaan jenis jauh lebih bisa dipertanggungjawabkan daripada satu
+suara untuk seluruh citra. Klasifier menilai **seluruh citra**, yang merupakan
+pertanyaan yang memang lebih mudah dan karena itu lebih akurat.
+
+Aplikasi juga memuat reproduksi jurnal asli — SURF + HOG + SVM, 80,33% — yang
+dapat dipilih lewat `ML_WEIGHTS_FILENAME` dan diukur di halaman **Penelitian**.
 
 Arsitektur: **Django (template server-rendered)** → **modul ML in-process** →
-**SQLite**. Inferensi berjalan di dalam proses Django tanpa service terpisah;
-satu citra selesai dalam ratusan milidetik di CPU.
+**SQLite**. Kedua model dijalankan lewat ONNX Runtime di CPU; proses web tidak
+membutuhkan torch maupun ultralytics.
 
 ## Alur sistem
 
 ```
-citra RGB
-  → grayscale + resize 256×256 (bicubic | bilinear | lanczos3)
-  → SURF: keypoint dari determinan Hessian, ambang det(H) ≥ 1000
-  → ROI: kotak di sekitar keypoint terkuat pada skala halus (hanya untuk
-    menghitung fitur; model tidak melokalisasi lesi)
-  → HOG: ROI dinormalisasi 64×64, 9 bin orientasi, cellsize 4 | 8 | 16 | 32
-  → fusi fitur SURF (64) + HOG (+ ringkasan warna ROI)
-  → SVM: kernel linear | polynomial | RBF
+citra unggahan
+├── detektor (ml/yolo.py)
+│     → letterbox ke 320×320 (rasio dijaga, padding 114)
+│     → YOLOv8n ONNX: 4 kelas lesi
+│     → decode + NMS per kelas
+│     → kotak dalam koordinat piksel unggahan
+│
+└── klasifier (ml/inference.py)
+      → resize 224×224 + normalisasi ImageNet
+      → MobileNetV2 (ONNX) → vektor 1.280 dimensi
+      → SVM linear → non-acne / papule / pustule
+      → keputusan biner: papule + pustule ≥ 0,5
+
+gabungan
+  → label akhir = jenis lesi terbanyak dari detektor
+                  (atau hasil SVM bila detektor tidak menemukan lesi)
+  → kotak digambar, masing-masing berwarna sesuai jenisnya
 ```
 
 ## Struktur
@@ -30,16 +50,28 @@ citra RGB
 config/                 settings, urls, wsgi
 detector/               models, forms, views, urls, templates
 ml/
+  yolo.py               detektor lesi: letterbox, decode, NMS, ONNX Runtime
+  inference.py          predict() -> Prediction (kotak + klasifikasi)
   surf.py               SURF (Fast Hessian + deskriptor Haar wavelet) dengan NumPy
   features.py           praproses, ROI, HOG, fusi fitur, similarity
-  inference.py          predict() -> Prediction
+  cam.py                peta aktivasi kelas + penggambaran kotak
+  lesions.py            detektor bercak heuristik (cadangan bila YOLO absen)
   labels.py             daftar kelas + teks UI
-  weights/              svm_surf_hog.joblib (tidak di-commit)
+  weights/              yolo_lesions.onnx, svm_cnn.joblib (tidak di-commit)
 ml_training/
+  train_yolo.py         latih YOLOv8n, ekspor ONNX + sidecar JSON
+  export_detector.py    evaluasi split test + ekspor ke ml/weights (satu langkah)
+  verify_detector.py    uji bolak-balik ekspor ONNX lewat ml/yolo.py
+  smoke_app.py          unggah foto nyata lewat Django, cetak hasil yang dilihat user
+  dataset_config.py     tulis acne04.yaml dengan path absolut sesuai mesin ini
+  colab_train_yolo.ipynb  notebook Colab: latih 640 px di GPU, unduh hasilnya
+  bench_yolo.py         ukur biaya epoch di CPU ini sebelum menentukan anggaran
   prepare_dataset.py    susun 500/500/500 citra + split 80/20
   build_features.py     ekstraksi fitur paralel untuk seluruh dataset
   train_svm.py          grid 3 interpolasi × 4 cellsize × 3 kernel
+  train_cnn.py          MobileNetV2 + SVM (backend yang melayani klasifikasi)
   evaluate_similarity.py  similarity SURF/HOG terhadap transformasi CLAHE
+  data/acne04.yaml      konfigurasi dataset detektor
   results/              grid.json, best.json, similarity.json
 static/css/app.css      tampilan
 templates/base.html
@@ -56,23 +88,108 @@ python3.12 -m venv .venv
 
 Buka http://127.0.0.1:8000/.
 
-Model sudah dilatih dan bobotnya ada di `ml/weights/svm_surf_hog.joblib`
-(tidak masuk git). Untuk melatih ulang dari nol:
+`requirements.txt` hanya berisi yang diimpor proses web. Untuk melatih, pakai
+lingkungan terpisah karena torch + ultralytics ±1,5 GB:
 
 ```bash
-# 1. dataset mentah ke ml_training/data/raw/{papule,pustule,normal_skin}/
+python3.12 -m venv .venv-yolo
+.venv-yolo/bin/pip install -r requirements-training.txt
+```
+
+### Melatih detektor YOLO
+
+Dataset butuh kredensial Kaggle (`~/.kaggle/kaggle.json` atau
+`~/.kaggle/access_token`):
+
+```bash
+# 1. unduh 3.398 gambar ber-anotasi (45.012 bounding box)
+.venv-yolo/bin/kaggle datasets download \
+    -d walkervs/acne04-detection-v5i-yolov11 --unzip \
+    -p ml_training/data/yolo-acne04
+
+# 2. ukur biaya epoch di mesin ini sebelum menentukan anggaran
+.venv-yolo/bin/python ml_training/bench_yolo.py
+
+# 3. latih + ekspor ke ml/weights/yolo_lesions.onnx
+.venv-yolo/bin/python ml_training/train_yolo.py --hours 3.5
+
+# 4. pastikan ekspor ONNX cocok dengan ml/yolo.py
+.venv-yolo/bin/python ml_training/verify_detector.py
+```
+
+`--hours` adalah batas waktu nyata, bukan jumlah epoch. Di mesin uji (Ryzen 5
+PRO 2500U, 8 thread, tanpa GPU) satu epoch 2.973 gambar pada `imgsz=320`,
+batch 32, `cache=ram` memakan **±14 menit**; `--hours 3.5` menghasilkan sekitar
+15 epoch dan checkpoint terbaik yang tersedia disimpan.
+
+Sebelum menjalankan training panjang, uji dulu pipeline-nya dalam satu menit:
+
+```bash
+.venv-yolo/bin/python ml_training/train_yolo.py \
+    --fraction 0.03 --epochs 1 --hours 0 --name smoke_check --no-export
+```
+
+### Melatih di Colab (GPU) — untuk hasil yang layak
+
+Model CPU di atas berhenti di mAP@50 0,146 karena lesi hanya puluhan piksel pada
+`imgsz=320`. GPU mengubah anggaran itu sepenuhnya: `imgsz=640` dengan 100 epoch
+di T4 memakan 3–6 jam, bukan berhari-hari.
+
+Buka notebook yang sudah disiapkan:
+
+```
+ml_training/colab_train_yolo.ipynb
+```
+
+atau langsung dari GitHub:
+
+```
+https://colab.research.google.com/github/iqbaal24/acne-vulgaris-surf-hog/blob/main/ml_training/colab_train_yolo.ipynb
+```
+
+Isinya: cek GPU → clone repo → install `requirements-training.txt` → token
+Kaggle lewat `getpass` → unduh dataset → latih `imgsz=640 --epochs 100 --hours 0`
+→ evaluasi test + ekspor ONNX → unduh tiga file hasil. Bagian terakhir
+menjelaskan cara memasangnya ke repo lokal dan memverifikasinya.
+
+Dua hal yang sengaja diatur berbeda di Colab:
+
+- **`--hours 0`**, bukan batas waktu. Jadwal LR dibangun dari jumlah epoch, jadi
+  run yang dipotong menyimpan checkpoint terbaik tetapi berhenti dengan LR masih
+  tinggi. Terukur: run 8 epoch dipotong di 3,5 jam mencapai mAP@50 0,117,
+  sedangkan run 9 epoch yang dibiarkan selesai mencapai 0,164 pada data yang sama.
+- **`--cache ram` dengan `--batch 32`**. Cache 640 px memakan ±4 GB RAM (Colab
+  punya 12,7 GB); batch 32 muat di T4 16 GB. Turunkan ke 16 bila CUDA OOM.
+
+### Melatih klasifier
+
+```bash
+# dataset mentah ke ml_training/data/raw/{papule,pustule,normal_skin}/
 .venv/bin/python ml_training/prepare_dataset.py
-# 2. ekstraksi fitur (paralel, ±10 detik untuk 305 foto × 3 interpolasi)
 .venv/bin/python ml_training/build_features.py --workers 6
-# 3. grid search 72 konfigurasi + simpan model terbaik
 .venv/bin/python ml_training/train_svm.py
-# 4. similarity fitur terhadap CLAHE (opsional, untuk halaman Penelitian)
 .venv/bin/python ml_training/evaluate_similarity.py --samples 300
-# 5. pembanding MobileNetV2 + SVM (opsional, butuh bobot ONNX 14 MB)
 .venv/bin/python ml_training/train_cnn.py
 ```
 
-## Dataset
+## Dataset detektor
+
+Kaggle `walkervs/acne04-detection-v5i-yolov11` — ekspor Roboflow dari ACNE04
+dengan anotasi tingkat lesi (CC BY 4.0). Semua gambar 640×640.
+
+| Split | Gambar | Bounding box | Rata-rata kotak/gambar |
+|---|---|---|---|
+| train | 2.973 | 39.850 | 13,4 |
+| valid | 283 | 3.425 | 12,1 |
+| test | 142 | 1.737 | 12,2 |
+
+Sebaran kelas di train: nodul/kista 17.102, pustula 11.129, papula 9.604,
+komedo 2.015. Hanya 6 gambar latih tanpa anotasi.
+
+Kelas mengikuti pengelompokan dermatologi (skala GEA), karena itu papula dan
+pustula dipisah sedangkan whitehead dan blackhead digabung.
+
+## Dataset klasifier
 
 | Kelas | Label | Foto asli | Berkas | Sumber |
 |---|---|---|---|---|
@@ -99,6 +216,8 @@ Data mentah tidak disimpan di repo (`ml_training/data/` di-ignore); skrip
 `prepare_dataset.py` menyusun ulang manifest dari folder `raw/`.
 
 ## Hasil
+
+### Klasifikasi (seluruh citra)
 
 Angka lengkap ada di halaman **Penelitian** di aplikasi (dibaca dari
 `ml_training/results/*.json`), termasuk seluruh 72 kombinasi parameter, confusion
@@ -145,49 +264,82 @@ sebagai presisi di belakang koma.
 Perbedaan angka dengan jurnal (93,33%) berasal dari perbedaan dataset dan cara
 pembagian data. Semua angka di atas dilaporkan apa adanya.
 
-## Penanda area (lingkaran)
+### Deteksi lesi (YOLOv8n)
 
-Model klasifikasi tidak melokalisasi lesi, jadi penanda punya dua tahap:
+Model: `yolov8n`, `imgsz=320`, batch 32, `cache=ram`, 11 epoch, warm-start dari
+checkpoint 8 epoch sebelumnya. Diukur di split **test** (142 gambar, 1.737 kotak)
+oleh `ml_training/export_detector.py`, yang menulis `ml_training/results/yolo.json`
+dari checkpoint yang sama dengan ONNX yang dilayani aplikasi:
 
-1. **Deteksi bercak rapat.** Di kanvas 512 px, kanal a* CIELAB dikurangi
-   latar Gaussian lebar, lalu dicari titik maksimum multi-skala
-   (Laplacian-of-Gaussian) pada radius 4–20 px. Kandidat disaring dengan uji
-   kontras (pusat vs cincin di sekelilingnya), kecerahan minimum, dan
-   non-maximum suppression. Masker kulit membuang padding hitam, bayangan, dan
-   tepi frame.
-2. **Peringkat oleh CAM.** Peta aktivasi kelas (7×7 dari layer konvolusi
-   terakhir) hanya dipakai untuk mengurutkan: bercak di area yang dianggap bukti
-   oleh model digambar lebih dulu. CAM tidak menentukan posisi, karena satu
-   selnya selebar sepertiga gambar.
+| Metrik | Nilai |
+|---|---|
+| mAP@50 | **0,146** |
+| mAP@50&ndash;95 | **0,041** |
+| Precision | 0,221 |
+| Recall | 0,226 |
 
-Warnanya mengikuti jenis:
+Per jenis lesi (mAP@50&ndash;95): pustula 0,064, komedo 0,053, nodul/kista 0,031,
+papula 0,016.
+
+**Ini angka rendah, dan penyebabnya terukur, bukan tebakan.** Lesi pada dataset
+ini berukuran puluhan piksel pada citra 640&times;640. Pada `imgsz=320` ukurannya
+menjadi separuh, sehingga banyak lesi hanya menempati 1&ndash;2 sel grid detektor.
+Model 11 epoch di CPU juga jauh dari konvergen; run pertama berhenti di mAP@50
+0,117, dan run kedua dengan jadwal LR yang benar (cosine sampai selesai) naik ke
+0,164 pada validasi.
+
+**Ambang keyakinan disetel dari pengukuran, bukan dari default.** Ultralytics
+memakai 0,25; pada model ini ambang itu membuang hampir semua lesi. Disapu pada
+40 foto uji dengan pencocokan IoU &ge; 0,30:
+
+| Ambang | Precision | Recall | F1 |
+|---|---|---|---|
+| 0,03 | 0,270 | 0,750 | 0,397 |
+| 0,05 | 0,360 | 0,670 | 0,469 |
+| 0,08 | 0,438 | 0,530 | 0,480 |
+| **0,10 (dipakai)** | **0,495** | **0,460** | **0,477** |
+| 0,15 | 0,635 | 0,330 | 0,434 |
+| 0,25 | 0,900 | 0,090 | 0,164 |
+
+F1 datar antara 0,08 dan 0,10 lalu jatuh di atas 0,15, jadi 0,10 dipakai.
+
+**Akurasi penamaan jenis saat lesi berhasil ditemukan: 0,478.** Artinya separuh
+kotak membawa jenis yang salah. Ini konsisten dengan hasil klasifier lama, yang
+juga tidak mampu memisahkan papula dari pustula secara meyakinkan.
+
+**Yang bisa memperbaiki, dengan biaya terukur.** Resolusi lebih tinggi adalah
+tuas utamanya: pada `imgsz=512` biayanya &plusmn;36 menit/epoch di mesin ini
+(CPU 8 thread), `imgsz=640` &plusmn;55 menit/epoch. Dengan GPU, 100 epoch pada
+`imgsz=640` adalah jalur yang wajar dan akan mengubah angka ini secara berarti.
+
+
+## Penanda: kotak per lesi
+
+Setiap lesi yang lolos ambang keyakinan detektor (0,25) digambar sebagai kotak
+pada foto asli, dalam koordinat piksel unggahan.
 
 | Jenis | Warna | Arti |
 |---|---|---|
-| Papula | merah bata `#b23a2c` | lesi inflamasi padat |
-| Pustula | kuning amber `#bf9126` | lesi dengan pusat purulen |
-| Jerawat (jenis belum pasti) | merah bata `#b23a2c` | jerawat terdeteksi, tipe tidak dinamai |
-| Kulit normal | tanpa lingkaran | tidak ada lesi untuk ditunjuk |
+| Papula | merah bata `#b23a2c` | lesi inflamasi padat tanpa nanah |
+| Pustula | kuning amber `#bf9126` | lesi inflamasi dengan pusat purulen |
+| Nodul / kista | plum `#7d3f98` | lesi lebih dalam dan lebih besar |
+| Komedo | slate `#4a6d8c` | whitehead / blackhead, non-inflamasi |
+| Jerawat (jenis belum pasti) | merah bata `#b23a2c` | lesi terdeteksi, tipe tidak dinamai |
 
-**Angka yang terukur.** Ambang detektor disetel dengan menyapu parameter pada
-foto asli: pada 4 foto kulit normal hasilnya **0 bercak** di semua pengaturan
-yang dipakai, sedangkan foto papula menghasilkan **4–10** bercak dan pustula
-**0–6**. Pemeriksaan visual pada satu foto papula: 11 dari 11 lingkaran jatuh
-pada bercak, 0 di kulit bersih.
+Warna mengikuti **masing-masing lesi**, jadi satu foto bisa memuat beberapa warna
+sekaligus — berbeda dengan penanda lama yang mewarnai semua lingkaran dengan satu
+warna keputusan.
 
-**Batasnya.** Ini detektor heuristik, bukan model terlatih — dataset tidak
-menyertakan anotasi bounding box. Yang dideteksi adalah *bercak merah yang
-kompak*, yang mencakup jerawat aktif maupun bekas jerawat (makula). Jumlahnya
-tidak boleh dibaca sebagai hitungan lesi klinis. Pada citra latih yang berupa
-mosaik 2×2 (hasil augmentasi), detektor bisa meleset karena separuh frame bukan
-kulit.
+**Cadangan heuristik.** Bila `ml/weights/yolo_lesions.onnx` belum ada, aplikasi
+memakai detektor bercak merah di `ml/lesions.py` (kanal a\* CIELAB dikurangi latar
+Gaussian, dicari titik maksimum multi-skala Laplacian-of-Gaussian). Detektor itu
+tidak mengenal jenis lesi, sehingga semua kotaknya berlabel "jerawat" dan
+halaman hasil menyebut sumber kotaknya secara eksplisit.
 
-Model CAM memakai bobot linear dari model yang melayani prediksi (MobileNetV2 +
-SVM), sehingga peringkatnya mengikuti keputusan yang sama dengan yang dilihat
-pengguna. Untuk SVC tiga kelas, `coef_` berbentuk pairwise (ovo), jadi bobot
-efektif per kelas dihitung dengan menjumlahkan pasangan yang memuat kelas itu
-(mengikuti `decision_function` sklearn) — memakai `coef_[class_index]` langsung
-menghasilkan peta nol dan tidak menggambar apa pun.
+**Batasnya.** Detektor belajar dari anotasi Roboflow, bukan dari dermatolog.
+Pada citra latih yang berupa mosaik augmentasi, sebagian kotak bisa meleset
+karena separuh frame bukan kulit. Jumlah kotak tidak boleh dibaca sebagai
+hitungan lesi klinis.
 
 ## Tes
 
@@ -195,31 +347,41 @@ menghasilkan peta nol dan tidak menggambar apa pun.
 .venv/bin/python manage.py test detector
 ```
 
-Sebelas tes menutup alur unggah (form, unggahan valid, halaman hasil, riwayat,
-tiga kasus penolakan berkas, halaman penelitian) dan kontrak ekstraksi fitur
+Tujuh belas tes menutup alur unggah (form, unggahan valid, halaman hasil, riwayat,
+tiga kasus penolakan berkas, halaman penelitian), kontrak ekstraksi fitur
 (dimensi blok SURF/HOG/warna, citra datar tanpa keypoint, batas nilai
-similarity).
+similarity), kontrak pascaproses detektor (letterbox menjaga rasio dan padding,
+NMS meruntuhkan kotak yang tumpang tindih, hitungan per jenis terurut menurut
+frekuensi), dan aturan penamaan jenis (jenis hanya dinamai bila ada kotak;
+jenis terbanyak yang menang).
 
 ## Kontrak inferensi
 
 ```python
-predict(image_path, mode="binary") -> Prediction(
-    label="acne",                         # papule/pustule/non-acne/undetermined/acne
+predict(image_path, mode="three") -> Prediction(
+    label="papule",                       # papule/pustule/nodule/comedone/
+                                          # acne/non-acne/undetermined
     confidence=0.96,
     probabilities={"non-acne": 0.04, "papule": 0.71, "pustule": 0.25},
     binary_label="acne",                  # keputusan utama, akurasi uji 98,36%
     binary_confidence=0.96,
     undetermined=False,                   # True saat papula/pustula terlalu dekat
-    roi=[x1, y1, x2, y2],                 # koordinat citra asli (diagnostik,
-                                          # TIDAK digambar di UI)
+    lesions=[                             # satu entri per lesi, piksel unggahan
+        {"label": "papule", "confidence": 0.81, "box": [x1, y1, x2, y2]},
+    ],
+    lesion_counts=[                       # untuk legenda
+        {"label": "papule", "name": "Papula", "count": 3, "color": "#b23a2c"},
+    ],
+    detector="yolo",                      # "yolo" | "heuristic" | "none"
+    roi=[x1, y1, x2, y2],                 # koordinat citra asli (diagnostik)
     keypoints=184,
     strongest=152161.0,
     annotated_image=BytesIO | None,
 )
 ```
 
-Selama `ml/weights/svm_surf_hog.joblib` belum ada, `predict()` mengembalikan
-prediksi kosong dan seluruh alur web (unggah, simpan, hasil, riwayat) tetap
+Selama `ml/weights/svm_cnn.joblib` belum ada, `predict()` tetap mengembalikan
+kotak dari detektor dan seluruh alur web (unggah, simpan, hasil, riwayat) tetap
 berjalan.
 
 ## Konfigurasi
@@ -232,7 +394,10 @@ Lihat `.env.example`. Semua nilai punya default yang aman untuk pengembangan.
 | `DJANGO_SECRET_KEY` | nilai dev | ganti sebelum deploy |
 | `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | daftar host |
 | `MAX_UPLOAD_SIZE_MB` | `5` | batas ukuran unggahan |
-| `ML_WEIGHTS_FILENAME` | `svm_surf_hog.joblib` | nama bundle model |
+| `ML_WEIGHTS_FILENAME` | `svm_cnn.joblib` | nama bundle klasifier |
+
+`ML_YOLO_MODEL` (path detektor) diatur di `config/settings.py`, bukan lewat env,
+karena nama berkasnya harus berpasangan dengan sidecar `.json` hasil ekspor.
 
 ## Catatan
 
@@ -240,16 +405,17 @@ Lihat `.env.example`. Semua nilai punya default yang aman untuk pengembangan.
   sehingga detektor dan deskriptornya diimplementasikan ulang dengan NumPy pada
   `ml/surf.py` (filter kotak pada integral image, ambang det(H) ≥ 1000 seperti
   jurnal).
+- Kedua model ONNX dijalankan dengan `CPUExecutionProvider`; tidak ada
+  ketergantungan pada CUDA.
 
 ## Batasan yang perlu diketahui
 
-- **Penanda lingkaran adalah detektor heuristik, bukan model terlatih.** Ia
-  menemukan bercak merah kompak (termasuk bekas jerawat), bukan lesi klinis.
-  Dataset tidak punya anotasi bounding box, jadi tidak ada pelokalan terlatih.
+- **Detektor belajar dari anotasi Roboflow, bukan dermatolog.** Kualitas kotak
+  mengikuti kualitas anotasi itu; tidak ada verifikasi klinis.
 - Keputusan klasifikasi memakai MobileNetV2 + SVM (90,16%). Model SURF+HOG dari
   jurnal tetap ada dan dapat dipakai dengan `ML_WEIGHTS_FILENAME=svm_surf_hog.joblib`.
 - Jumlah keypoint adalah statistik ekstraksi fitur, bukan jumlah jerawat.
-- Data uji hanya 61 foto; lihat bagian Hasil untuk batas kepercayaannya.
+- Data uji klasifier hanya 61 foto; lihat bagian Hasil untuk batas kepercayaannya.
 - Aplikasi ini alat bantu penelitian, bukan diagnosis medis.
 - `ml/weights/mobilenetv2-7.onnx` (14 MB) hanya dipakai oleh skrip pembanding
   `train_cnn.py`; aplikasi web tidak membutuhkannya.

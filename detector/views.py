@@ -30,7 +30,8 @@ def index(request):
             detection.binary_label = result.binary_label
             detection.binary_confidence = result.binary_confidence
             detection.roi = result.roi or []
-            detection.regions = result.regions or []
+            detection.lesions = result.lesions or []
+            detection.detector = result.detector
             detection.keypoints = result.keypoints
             detection.strongest = result.strongest
             detection.inference_ms = elapsed_ms
@@ -51,7 +52,8 @@ def index(request):
             "form": form,
             "model_ready": model_available(),
             "weights_filename": settings.ML_WEIGHTS_FILENAME,
-            "is_cnn_backend": settings.ML_WEIGHTS_FILENAME == "svm_cnn.joblib",
+            "surf_best": _load_json("best.json"),
+            "cnn_best": (_load_json("cnn.json") or {}).get("best"),
             "recent": Detection.objects.all()[:3],
         },
     )
@@ -104,6 +106,7 @@ def research(request):
     best = _load_json("best.json")
     similarity = _load_json("similarity.json")
     cnn = _load_json("cnn.json")
+    yolo = _load_json("yolo.json")
 
     stats_path = Path(settings.ML_TRAINING_DIR) / "data" / "dataset_stats.json"
     dataset_stats = None
@@ -206,6 +209,7 @@ def research(request):
             "per_class": per_class,
             "cnn": cnn,
             "cnn_matrix": cnn_matrix,
+            "yolo": yolo,
             "dataset_stats": dataset_stats,
             "leakage_check": leakage_check,
             "classes": labels.CLASSES,

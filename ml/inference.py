@@ -1,16 +1,26 @@
-"""Inference entry point: SURF + HOG features -> SVM prediction.
+"""Inference entry point: lesion detection (YOLO) + whole-image classification.
 
-The contract is the seam between the web app and the model:
+Two models answer two different questions, and the app needs both:
+
+* **YOLO** (`ml/yolo.py`) finds each lesion, draws its box and names its type.
+  This is what puts rectangles on the photo and where the per-type counts come
+  from.
+* **The classifier bundle** (SURF+HOG or MobileNetV2 + SVM) answers the
+  whole-image question "is this acne at all", which it separates far better than
+  it separates papule from pustule.
+
+The contract is the seam between the web app and the models:
 
     predict(image_path) -> Prediction(
-        label, confidence, probabilities, roi, keypoints, annotated_image
+        label, confidence, probabilities, lesions, lesion_counts,
+        roi, keypoints, annotated_image
     )
 
-`roi` is [x1, y1, x2, y2] in pixel coordinates of the original upload, so the
-view can draw it without knowing about the 128x128 working canvas.
+Boxes in `lesions` are [x1, y1, x2, y2] in pixel coordinates of the original
+upload, so the view can draw them without knowing about letterboxing.
 
-The bundle in ml/weights/ is produced by ml_training/train_svm.py and carries
-the scaler, the SVC, the winning configuration and the evaluation metrics.
+The bundle in ml/weights/ is produced by ml_training/train_cnn.py; the detector by
+ml_training/train_yolo.py.
 """
 
 from __future__ import annotations
@@ -24,7 +34,7 @@ import numpy as np
 from django.conf import settings
 from PIL import Image
 
-from . import cam, features, labels, lesions
+from . import cam, features, lesions, yolo
 
 
 @dataclass
@@ -41,9 +51,14 @@ class Prediction:
     binary_confidence: float = 0.0
     # True when papule and pustule are too close to call.
     undetermined: bool = False
-    # Class-activation regions the model based its decision on.
-    regions: list = field(default_factory=list)
-    # Bytes of the annotated image (markers drawn), or None to show the upload.
+    # One entry per detected lesion: {label, confidence, box}, boxes in upload
+    # pixels.
+    lesions: list = field(default_factory=list)
+    # Per-type totals for the legend: [{label, name, count, color}].
+    lesion_counts: list = field(default_factory=list)
+    # Which model produced the boxes, so the UI can say so honestly.
+    detector: str = "none"
+    # Bytes of the annotated image (boxes drawn), or None to show the upload.
     annotated_image: io.BytesIO | None = None
 
 
@@ -70,6 +85,26 @@ def reset_bundle() -> None:
     """Drop the cached bundle (used by tests and after retraining)."""
     global _bundle
     _bundle = None
+
+
+_detector = None
+
+
+def detector_available() -> bool:
+    return Path(settings.ML_YOLO_MODEL).is_file()
+
+
+def load_detector() -> yolo.YoloDetector:
+    """Load the ONNX detector once per process."""
+    global _detector
+    if _detector is None:
+        _detector = yolo.YoloDetector.from_path(Path(settings.ML_YOLO_MODEL))
+    return _detector
+
+
+def reset_detector() -> None:
+    global _detector
+    _detector = None
 
 
 _cam_model = None
@@ -101,38 +136,77 @@ def reset_cam() -> None:
     _cam_model = None
 
 
-def evidence_regions(image_path: str | Path, label: str) -> list[dict]:
-    """Lesions on the photo, ordered by how much the model's evidence supports them.
+def _heuristic_lesions(image_path: str | Path) -> list[dict]:
+    """Fallback boxes from the redness-blob detector, for when YOLO is absent.
 
-    Placement comes from a dense redness-blob detector at 512 px, because a
-    7x7 activation grid cannot locate a twenty-pixel spot. The activation map is
-    still used, but only to rank: candidates inside the region the model found
-    convincing are drawn first.
-
-    Nothing is returned for a clear-skin verdict: there is no lesion to point at.
+    The blob detector has no notion of lesion type, so every box it produces is
+    labelled `acne` — a detected lesion whose kind is unknown. It exists so the
+    app still marks something before a trained detector is installed.
     """
-    if label not in ("acne", "papule", "pustule"):
-        return []
-
     try:
         with Image.open(image_path) as source:
-            canvas = source.convert("RGB").resize((lesions.DETECT_SIZE, lesions.DETECT_SIZE))
+            canvas = source.convert("RGB").resize(
+                (lesions.DETECT_SIZE, lesions.DETECT_SIZE)
+            )
+            width, height = source.size
         rgb = np.asarray(canvas)
 
         cam_map = None
         if cam_available():
             try:
-                model = load_cam()
-                cam_map = model.cam_map(
-                    cam.preprocess_for_cnn(canvas), lesions.DETECT_SIZE, label
+                cam_map = load_cam().cam_map(
+                    cam.preprocess_for_cnn(canvas), lesions.DETECT_SIZE, "acne"
                 )
             except (OSError, ValueError, KeyError):
                 cam_map = None
 
-        return lesions.detect_lesions(rgb, cam=cam_map)
+        regions = lesions.detect_lesions(rgb, cam=cam_map)
     except (OSError, ValueError):
-        # A missing or unreadable image must not break the upload flow.
         return []
+
+    scale_x = width / lesions.DETECT_SIZE
+    scale_y = height / lesions.DETECT_SIZE
+    boxes = []
+    for region in regions:
+        radius = region["radius"]
+        boxes.append(
+            {
+                "label": "acne",
+                "confidence": round(min(1.0, region["score"] / 20.0), 3),
+                "box": [
+                    int(round((region["cx"] - radius) * scale_x)),
+                    int(round((region["cy"] - radius) * scale_y)),
+                    int(round((region["cx"] + radius) * scale_x)),
+                    int(round((region["cy"] + radius) * scale_y)),
+                ],
+            }
+        )
+    return boxes
+
+
+def detect_lesions(image_path: str | Path) -> tuple[list[dict], str]:
+    """Boxes and types for one photo, plus the name of the model that made them.
+
+    A trained detector returning nothing is treated as a real answer ("no lesion
+    above the confidence threshold"), not as a reason to fall back: the
+    heuristic fires on any red spot, including scars and shadows, so swapping it
+    in silently would undo the point of training the detector.
+    """
+    if detector_available():
+        try:
+            found = load_detector().detect(image_path)
+        except (OSError, ValueError, RuntimeError):
+            found = None
+        if found is not None:
+            return (
+                [
+                    {"label": d.label, "confidence": d.confidence, "box": d.box}
+                    for d in found
+                ],
+                "yolo",
+            )
+
+    return _heuristic_lesions(image_path), "heuristic"
 
 
 # Below this share of the top class, papule and pustule are reported as
@@ -142,9 +216,8 @@ def evidence_regions(image_path: str | Path, label: str) -> list[dict]:
 UNDETERMINED_MARGIN = 0.60
 
 # Conditional margin for naming a type once acne is confirmed: of the acne
-# probability mass, the winning type must hold this share. Measured conditional
-# probabilities on the test split sit between 0.34 and 0.59, so only a decisive
-# few clear this bar and the rest fall back to the neutral acne marker.
+# probability mass, the winning type must hold this share. Used only when the
+# detector found no lesion to vote with.
 TYPE_MARGIN = 0.55
 
 
@@ -182,6 +255,15 @@ def _binary_from(bundle, probabilities: dict) -> tuple[str, float]:
     return "non-acne", probabilities.get("non-acne", 0.0)
 
 
+def _name_type_from_counts(counts: list[dict]) -> str | None:
+    """The lesion type the detector found most often, if it found any.
+
+    Counting boxes is a stronger basis than one whole-image vote: every box was
+    classified on its own pixels.
+    """
+    return counts[0]["label"] if counts else None
+
+
 def predict(image_path: str | Path, mode: str = "three") -> Prediction:
     """Classify one image.
 
@@ -189,9 +271,20 @@ def predict(image_path: str | Path, mode: str = "three") -> Prediction:
                   two classes are too close to call
     mode="binary" acne / non-acne only
     """
+    found, detector = detect_lesions(image_path)
+    counts = cam.legend_entries(found)
+
     if not model_available():
-        # No bundle yet: keep the app usable instead of raising.
-        return Prediction()
+        # No classifier bundle yet: still return the boxes, because the
+        # detector is a separate model and may be installed on its own.
+        return Prediction(
+            lesions=found,
+            lesion_counts=counts,
+            detector=detector,
+            annotated_image=(
+                cam.render_result(image_path, found, "acne", 1.0) if found else None
+            ),
+        )
 
     bundle = load_bundle()
     backend = bundle.get("feature_set", "surf_hog")
@@ -248,19 +341,31 @@ def predict(image_path: str | Path, mode: str = "three") -> Prediction:
         label = "acne"
         confidence = binary_confidence
     else:
-        # Acne is confirmed. Name the type only if the acne probability mass is
-        # decisive between papule and pustule; otherwise stay neutral, because
-        # a coin flip coloured red or amber is still a coin flip.
-        papule = proba_map.get("papule", 0.0)
-        pustule = proba_map.get("pustule", 0.0)
-        total = papule + pustule
-        share = papule / total if total > 0 else 0.5
-        if max(share, 1.0 - share) >= TYPE_MARGIN:
-            label = "papule" if share > 0.5 else "pustule"
-            confidence = max(share, 1.0 - share)
-        else:
+        # Acne is confirmed. Name a type only on per-lesion evidence: the type
+        # comes from the boxes, because each box was classified on its own
+        # pixels. With a trained detector installed and zero boxes, the only
+        # remaining basis would be the whole-image classifier — the same model
+        # that cannot separate papule from pustule (F1 0.67 on 8+9 test photos).
+        # Naming a type there would print "Pustula 100%" over a photo with no
+        # marked lesion, which is exactly the overclaim this project avoids.
+        named = _name_type_from_counts(counts)
+        if named is not None:
+            label = named
+            confidence = binary_confidence
+        elif detector == "yolo":
             label = "acne"
             confidence = binary_confidence
+        else:
+            papule = proba_map.get("papule", 0.0)
+            pustule = proba_map.get("pustule", 0.0)
+            total = papule + pustule
+            share = papule / total if total > 0 else 0.5
+            if max(share, 1.0 - share) >= TYPE_MARGIN:
+                label = "papule" if share > 0.5 else "pustule"
+                confidence = max(share, 1.0 - share)
+            else:
+                label = "acne"
+                confidence = binary_confidence
 
     # Map the ROI from the working canvas back to the upload.
     roi = None
@@ -277,8 +382,6 @@ def predict(image_path: str | Path, mode: str = "three") -> Prediction:
             round(y2 * scale_y),
         ]
 
-    regions = evidence_regions(image_path, label)
-
     return Prediction(
         label=label,
         confidence=confidence,
@@ -289,9 +392,8 @@ def predict(image_path: str | Path, mode: str = "three") -> Prediction:
         binary_label=binary_label,
         binary_confidence=float(binary_confidence),
         undetermined=undetermined,
-        regions=regions,
-        annotated_image=cam.render_with_markers(
-            image_path, regions, label, confidence, binary_label,
-            canvas_size=lesions.DETECT_SIZE,
-        ),
+        lesions=found,
+        lesion_counts=counts,
+        detector=detector,
+        annotated_image=cam.render_result(image_path, found, label, confidence),
     )

@@ -79,6 +79,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "detector.context.backend",
             ],
         },
     },
@@ -152,3 +153,9 @@ ML_TRAINING_DIR = BASE_DIR / "ml_training"
 # copy of the backbone that exposes the 7x7x1280 map.
 ML_CAM_BUNDLE = BASE_DIR / "ml" / "weights" / "svm_cam.joblib"
 ML_CAM_CONV_MODEL = BASE_DIR / "ml" / "weights" / "mobilenetv2-conv.onnx"
+
+# Lesion detector: YOLOv8 exported to ONNX by ml_training/train_yolo.py, plus a
+# JSON sidecar carrying the export size and class names. Served through ONNX
+# Runtime, so the web process needs neither torch nor ultralytics. When this file
+# is missing the app falls back to the heuristic redness detector.
+ML_YOLO_MODEL = BASE_DIR / "ml" / "weights" / "yolo_lesions.onnx"

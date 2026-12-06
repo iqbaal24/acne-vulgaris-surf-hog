@@ -46,6 +46,11 @@ KERNELS = ("linear", "polynomial", "rbf")
 # det(H) threshold used in the journal to accept a keypoint.
 DEFAULT_THRESHOLD = 1000.0
 
+# Hard cap on keypoints per image. Real photos hit it (a face produces 200-550
+# above det(H) >= 1000), so the UI must render it as "at least this many" rather
+# than as a measurement — see detector/models.py -> keypoints_display.
+MAX_KEYPOINTS = 200
+
 # ROI padding around the keypoint scale.
 ROI_PADDING = 2.0
 
@@ -86,7 +91,7 @@ def apply_clahe(gray: np.ndarray) -> np.ndarray:
 
 
 def keypoints(gray: np.ndarray, threshold: float = DEFAULT_THRESHOLD,
-              octaves: int = 3, max_keypoints: int = 200) -> list[dict]:
+              octaves: int = 3, max_keypoints: int = MAX_KEYPOINTS) -> list[dict]:
     return surf.detect(gray, threshold=threshold, octaves=octaves,
                        max_keypoints=max_keypoints)
 
@@ -177,7 +182,8 @@ def hog_dimension(cell_size: int, size: int = ROI_SIZE) -> int:
 
 
 def extract(image, interpolation: str = "lanczos3", cell_size: int = 8,
-            threshold: float = DEFAULT_THRESHOLD, max_keypoints: int = 200) -> dict:
+            threshold: float = DEFAULT_THRESHOLD,
+            max_keypoints: int = MAX_KEYPOINTS) -> dict:
     """Full SURF -> ROI -> HOG -> fusion for one image.
 
     Returns the fused vectors plus the metadata the UI and the evaluation

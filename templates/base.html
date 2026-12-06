@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Deteksi Acne Vulgaris{% endblock %}</title>
-  <meta name="description" content="Deteksi acne vulgaris (papula, pustula, kulit normal) dengan fitur SURF dan HOG serta klasifikasi SVM.">
+  <meta name="description" content="Deteksi acne vulgaris: klasifikasi kulit normal, papula, dan pustula dengan MobileNetV2 + SVM, lokasi tiap lesi dengan YOLOv8, plus reproduksi alur SURF + HOG.">
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
 </head>
 <body>
@@ -12,7 +12,7 @@
   <div class="shell">
     <a class="brand" href="{% url 'detector:index' %}">
       <strong>Deteksi Acne Vulgaris</strong>
-      <span>MobileNetV2 &middot; SVM</span>
+      <span>{{ backend_name }}</span>
     </a>
     <nav class="nav">
       <a href="{% url 'detector:index' %}"

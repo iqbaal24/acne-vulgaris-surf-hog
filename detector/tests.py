@@ -6,8 +6,9 @@ from django.test import TestCase
 from django.urls import reverse
 from PIL import Image
 
+from ml import cam
 from ml import features as feat
-from ml import labels
+from ml import labels, yolo
 
 from .models import Detection
 
@@ -50,7 +51,7 @@ class UploadFlowTests(TestCase):
 
         detection = Detection.objects.get()
         self.assertIn(detection.label,
-                      labels.CLASSES + ["undetermined", "acne"])
+                      labels.CLASSES + labels.LESION_TYPES + ["undetermined", "acne"])
         self.assertGreaterEqual(detection.confidence, 0.0)
         self.assertLessEqual(detection.confidence, 1.0)
         self.assertEqual(
@@ -126,3 +127,62 @@ class FeatureContractTests(TestCase):
         self.assertAlmostEqual(feat.similarity(a, a), 1.0, places=6)
         self.assertAlmostEqual(feat.similarity(a, -a), -1.0, places=6)
         self.assertEqual(feat.similarity(a, np.zeros(32)), 0.0)
+
+
+class DetectorContractTests(TestCase):
+    """The detector's post-processing is the seam between model and UI."""
+
+    def test_letterbox_keeps_aspect_and_centres(self):
+        image = Image.new("RGB", (400, 200), (200, 150, 120))
+        tensor, scale, pad_x, pad_y = yolo._letterbox(image, 320)
+
+        self.assertEqual(tensor.shape, (1, 3, 320, 320))
+        # 400x200 fits by width, so the height is padded and the width is not.
+        self.assertAlmostEqual(scale, 0.8, places=6)
+        self.assertEqual(pad_x, 0)
+        self.assertEqual(pad_y, (320 - 160) // 2)
+
+    def test_nms_collapses_overlapping_boxes(self):
+        boxes = np.array([[0, 0, 10, 10], [1, 1, 11, 11], [50, 50, 60, 60]],
+                         dtype=float)
+        scores = np.array([0.9, 0.8, 0.7])
+
+        keep = yolo._nms(boxes, scores, iou_threshold=0.45)
+        # The duplicate collapses; the disjoint box survives.
+        self.assertEqual(sorted(keep), [0, 2])
+
+    def test_legend_counts_and_orders_by_frequency(self):
+        detections = [
+            {"label": "papule", "confidence": 0.9, "box": [0, 0, 5, 5]},
+            {"label": "pustule", "confidence": 0.8, "box": [5, 5, 10, 10]},
+            {"label": "papule", "confidence": 0.7, "box": [10, 10, 15, 15]},
+        ]
+        rows = cam.legend_entries(detections)
+
+        self.assertEqual([row["label"] for row in rows], ["papule", "pustule"])
+        self.assertEqual([row["count"] for row in rows], [2, 1])
+        self.assertEqual(rows[0]["name"], "Papula")
+        self.assertTrue(rows[0]["color"].startswith("#"))
+
+    def test_legend_is_empty_without_detections(self):
+        self.assertEqual(cam.legend_entries([]), [])
+
+
+class TypeNamingTests(TestCase):
+    """A type may only be named from per-lesion evidence."""
+
+    def test_no_type_is_named_when_detector_found_nothing(self):
+        from ml.inference import _name_type_from_counts
+
+        # No boxes -> no per-lesion evidence, so no type.
+        self.assertIsNone(_name_type_from_counts([]))
+
+    def test_most_frequent_box_type_wins(self):
+        from ml.inference import _name_type_from_counts
+
+        counts = cam.legend_entries([
+            {"label": "papule", "confidence": 0.5, "box": [0, 0, 4, 4]},
+            {"label": "papule", "confidence": 0.4, "box": [4, 4, 8, 8]},
+            {"label": "pustule", "confidence": 0.9, "box": [8, 8, 12, 12]},
+        ])
+        self.assertEqual(_name_type_from_counts(counts), "papule")
