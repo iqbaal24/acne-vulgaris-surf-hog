@@ -1,0 +1,9 @@
+{
+  "imgsz": 320,
+  "names": {
+    "0": "nodules and cysts",
+    "1": "papules",
+    "2": "pustules",
+    "3": "whitehead and blackhead"
+  }
+}
