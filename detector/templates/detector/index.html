@@ -1,21 +1,21 @@
 {% extends "base.html" %}
 
 {% block content %}
-<p class="eyebrow">Klasifikasi tiga kelas</p>
-<h1>Unggah foto area kulit</h1>
-<p class="lede">
-  Sistem mengekstraksi keypoint SURF, membentuk region of interest (ROI),
-  menghitung fitur tekstur HOG dan ringkasan warna, lalu mengklasifikasikan
-  citra sebagai kulit normal, papula, atau pustula menggunakan SVM.
-  <span class="small muted">Gunakan foto close-up area kulit (hindari hidung, bibir, rambut, atau teks/watermark).</span>
-</p>
+<div class="page-intro">
+  <span class="eyebrow">Skrining Citra Kulit &middot; Klasifikasi Tiga Kelas</span>
+  <h1>Unggah foto area kulit</h1>
+  <p class="lede">
+    Analisis citra kulit menggunakan ekstraksi keypoint <strong>SURF</strong>, tekstur gradien
+    <strong>HOG</strong>, dan klasifikasi <strong>Support Vector Machine (SVM)</strong> untuk
+    mengidentifikasi kulit normal, papula, atau pustula.
+  </p>
+</div>
 
 {% if not model_ready %}
   <div class="notice">
     <strong>Model belum terpasang</strong>
     Unggahan tetap tersimpan, tetapi hasil klasifikasi akan kosong. Jalankan
-    <span class="mono">python ml_training/train_svm.py</span>
-    untuk membuat
+    <span class="mono">python ml_training/train_svm.py</span> untuk membuat
     <span class="mono">ml/weights/{{ weights_filename|default:"svm_surf_hog.joblib" }}</span>.
   </div>
 {% endif %}
@@ -30,97 +30,216 @@
   <div class="notice">{{ form.non_field_errors.0 }}</div>
 {% endif %}
 
-<form method="post" enctype="multipart/form-data" id="upload-form" novalidate>
-  {% csrf_token %}
-  <label class="dropzone" id="dropzone" for="{{ form.image.id_for_label }}">
-    <span class="dz-title">Pilih foto atau tarik ke sini</span>
-    <span class="dz-sub">{{ form.image.help_text }}</span>
-    <span class="dz-file" id="dz-file" hidden></span>
-  </label>
-  <input type="file" name="{{ form.image.html_name }}" id="{{ form.image.id_for_label }}"
-         accept="image/jpeg,image/png,image/webp" required>
+<div class="workspace-grid">
+  <div class="card card-pad">
+    <div class="source-tabs" role="tablist" aria-label="Sumber gambar">
+      <button type="button" class="source-tab active" id="tab-upload" role="tab" aria-selected="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Unggah Berkas
+      </button>
+      <button type="button" class="source-tab" id="tab-camera" role="tab" aria-selected="false">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        Kamera Langsung
+      </button>
+    </div>
 
-  <div class="actions">
-    <fieldset class="mode-picker">
-      <legend>Mode klasifikasi</legend>
-      {% for radio in form.mode %}
-        <label class="mode-option">
-          {{ radio.tag }}
-          <span>{{ radio.choice_label }}</span>
-        </label>
-      {% endfor %}
-    </fieldset>
+    <form method="post" enctype="multipart/form-data" id="upload-form" novalidate>
+      {% csrf_token %}
+      <input type="file" name="{{ form.image.html_name }}" id="{{ form.image.id_for_label }}"
+             accept="image/jpeg,image/png,image/webp" required>
+
+      <!-- Mode 1: Dropzone -->
+      <label class="dropzone" id="dropzone" for="{{ form.image.id_for_label }}">
+        <span class="dz-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+            <circle cx="8.5" cy="8.5" r="1.5"></circle>
+            <polyline points="21 15 16 10 5 21"></polyline>
+          </svg>
+        </span>
+        <span class="dz-title">Pilih foto kulit atau tarik berkas ke sini</span>
+        <span class="dz-sub">{{ form.image.help_text }}</span>
+        <span class="dz-file" id="dz-file" hidden></span>
+      </label>
+
+      <!-- Mode 2: Live Camera -->
+      <div class="camera-panel" id="camera-panel" hidden>
+        <div class="camera-video-wrap">
+          <video id="camera-video" autoplay playsinline muted></video>
+          <div class="camera-guide-box" title="Arahkan area kulit ke dalam kotak"></div>
+          <div class="camera-status" id="camera-status" hidden>Mengakses kamera perangkat…</div>
+        </div>
+        <div class="camera-toolbar">
+          <span class="small muted">Arahkan kamera dekat ke area kulit yang ingin diperiksa</span>
+          <div class="crop-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-flip-cam">Ganti Kamera</button>
+            <button type="button" class="btn btn-sm" id="btn-capture">Ambil Foto</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Preview + Interactive Crop Stage -->
+      <div class="crop-panel" id="crop-panel" hidden>
+        <div class="crop-header">
+          <div class="crop-meta">
+            <span id="preview-name">foto.jpg</span>
+            <span class="crop-badge" id="preview-dims">0 &times; 0 px</span>
+          </div>
+          <div class="crop-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-reset-crop" hidden>Reset Asli</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-change-photo">Ganti Foto</button>
+          </div>
+        </div>
+        <div class="crop-stage">
+          <canvas id="crop-canvas" class="crop-canvas"></canvas>
+        </div>
+        <div class="crop-footer">
+          <span class="crop-hint" id="crop-hint">Tarik kursor pada gambar untuk memotong (crop) khusus area kulit/jerawat.</span>
+          <div class="crop-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-clear-sel" hidden>Batal Pilih</button>
+            <button type="button" class="btn btn-sm" id="btn-apply-crop" hidden>Potong Area</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-controls">
+        <fieldset class="mode-picker">
+          <legend>Mode klasifikasi</legend>
+          <div class="mode-options">
+            {% for radio in form.mode %}
+              <label class="mode-option">
+                {{ radio.tag }}
+                <span>{{ radio.choice_label }}</span>
+              </label>
+            {% endfor %}
+          </div>
+        </fieldset>
+
+        <div class="actions">
+          <span class="spinner" id="spinner"><i></i>Mengekstraksi fitur &amp; menjalankan SVM…</span>
+          <button type="submit" class="btn" id="submit-btn" {% if not model_ready %}disabled{% endif %}>
+            Mulai Deteksi
+          </button>
+        </div>
+      </div>
+    </form>
   </div>
 
-  <div class="actions">
-    <button type="submit" class="btn" id="submit-btn" {% if not model_ready %}disabled{% endif %}>
-      Deteksi
-    </button>
-    <span class="spinner" id="spinner"><i></i>Mengekstraksi fitur dan menjalankan SVM…</span>
-  </div>
-</form>
+  <aside class="side-stack">
+    <div class="card card-pad">
+      <div class="card-head">
+        <h2>Panduan Foto Optimal</h2>
+        <span class="hint">akurasi SURF + HOG</span>
+      </div>
+      <ul class="tip-list">
+        <li>
+          <span class="tip-icon" aria-hidden="true">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          </span>
+          <span><strong>Fokus close-up kulit:</strong> Potong (crop) foto agar hanya menampilkan permukaan kulit atau area lesi jerawat.</span>
+        </li>
+        <li>
+          <span class="tip-icon" aria-hidden="true">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          </span>
+          <span><strong>Pencahayaan merata:</strong> Pastikan area kulit cukup terang, fokus tajam, dan tidak tertutup bayangan gelap.</span>
+        </li>
+        <li>
+          <span class="tip-icon avoid" aria-hidden="true">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </span>
+          <span><strong>Hindari objek kontras tinggi:</strong> Jangan sertakan hidung, bibir, mata, rambut, atau tulisan watermark agar ROI SURF tetap jatuh pada lesi.</span>
+        </li>
+      </ul>
+    </div>
+
+    {% if surf_best %}
+    <div class="card card-pad">
+      <div class="card-head">
+        <h2>Ringkasan Model Aktif</h2>
+        <a class="small" href="{% url 'detector:research' %}">Detail riset &rarr;</a>
+      </div>
+      <dl class="metrics">
+        <div>
+          <dt>Akurasi Uji</dt>
+          <dd>{{ surf_best.test_accuracy|floatformat:2 }}<small>%</small></dd>
+        </div>
+        <div>
+          <dt>5-Fold CV</dt>
+          <dd>{{ surf_best.cv_mean|floatformat:2 }}<small>%</small></dd>
+        </div>
+        <div>
+          <dt>Dimensi Fitur</dt>
+          <dd>{{ surf_best.features }}</dd>
+        </div>
+        <div>
+          <dt>Kernel &amp; Sel</dt>
+          <dd><span class="small">{{ surf_best.kernel|upper }} &middot; {{ surf_best.cellsize }}&times;{{ surf_best.cellsize }}</span></dd>
+        </div>
+      </dl>
+    </div>
+    {% endif %}
+  </aside>
+</div>
 
 <section class="section">
   <div class="section-head">
-    <h2>Cara kerja: SURF + HOG + SVM</h2>
-    <span class="hint">metode jurnal &amp; ekstensi warna</span>
+    <h2>Alur Pemrosesan Citra (PCVK)</h2>
+    <span class="hint">SURF + HOG + warna + SVM</span>
   </div>
-  <ol class="steps">
-    <li><strong>Praproses &amp; Keypoint SURF.</strong> Citra RGB dikonversi ke
-      grayscale dan di-resize ke 256&times;256 piksel, lalu detektor Hessian
-      SURF menerima titik dengan <span class="mono">det(H) &ge; 1000</span>.
-      Titik terkuat dipakai sebagai pusat region of interest (ROI).</li>
-    <li><strong>Deskriptor HOG + warna.</strong> ROI dinormalisasi ke
-      64&times;64 piksel, dihitung histogram gradien berorientasi (HOG) per sel,
-      lalu digabung dengan 64 fitur deskriptor SURF dan 10 fitur ringkasan warna
-      ROI.</li>
-    <li><strong>Klasifikasi SVM &amp; Penanda Area.</strong> Vektor fitur
-      gabungan diskalakan dan diprediksi oleh SVM ke tiga kelas (kulit normal,
-      papula, pustula), sementara detektor bercak warna klasik (CIELAB) menandai
-      kandidat area lesi.</li>
-  </ol>
-  {% if surf_best %}
-  <dl class="metrics">
-    <div>
-      <dt>Akurasi uji</dt>
-      <dd>{{ surf_best.test_accuracy|floatformat:2 }}<small>%</small></dd>
+  <div class="pipeline-grid">
+    <div class="step-card">
+      <span class="step-num">1</span>
+      <h3>Praproses &amp; Keypoint SURF</h3>
+      <p>
+        Citra dikonversi ke grayscale 256&times;256 piksel. Detektor Fast Hessian mencari keypoint
+        (<span class="mono">det(H) &ge; 1000</span>) untuk mengekstrak 64 fitur lokal dan menentukan pusat kotak ROI.
+      </p>
     </div>
-    <div>
-      <dt>5-fold CV</dt>
-      <dd>{{ surf_best.cv_mean|floatformat:2 }} <small>&plusmn; {{ surf_best.cv_std|floatformat:2 }}</small></dd>
+    <div class="step-card">
+      <span class="step-num">2</span>
+      <h3>Deskriptor HOG &amp; Warna ROI</h3>
+      <p>
+        Kotak ROI dinormalisasi ke 64&times;64 piksel untuk menghitung distribusi gradien tepi (HOG, 9 bin orientasi)
+        serta 10 fitur statistik warna guna membedakan papula dan pustula.
+      </p>
     </div>
-    <div>
-      <dt>Konfigurasi</dt>
-      <dd><span class="small">{{ surf_best.interpolation }} &middot; cellsize {{ surf_best.cellsize }} &middot; {{ surf_best.kernel|upper }}</span></dd>
+    <div class="step-card">
+      <span class="step-num">3</span>
+      <h3>Klasifikasi SVM &amp; Penanda Lesi</h3>
+      <p>
+        Vektor gabungan (1.838 dimensi) dinormalisasi dan diklasifikasikan oleh SVM ke tiga kelas, disertai deteksi
+        bercak kemerahan pada ruang warna CIELAB.
+      </p>
     </div>
-    <div>
-      <dt>Dimensi fitur</dt>
-      <dd>{{ surf_best.features }}</dd>
-    </div>
-  </dl>
-  {% endif %}
-  <p class="small muted" style="margin-top: 14px;">
-    Seluruh hasil eksperimen 72 kombinasi (interpolasi &times; cellsize &times;
-    kernel) beserta matriks konfusinya ada di halaman
-    <a href="{% url 'detector:research' %}">Penelitian</a>.
-  </p>
+  </div>
 </section>
 
 {% if recent %}
 <section class="section">
   <div class="section-head">
-    <h2>Deteksi terakhir</h2>
-    <a class="hint" href="{% url 'detector:history' %}">Lihat semua</a>
+    <h2>Deteksi Terakhir</h2>
+    <a class="small" href="{% url 'detector:history' %}">Lihat semua riwayat &rarr;</a>
   </div>
   <ul class="log">
     {% for d in recent %}
       <li>
-        <img src="{{ d.image.url }}" alt="">
+        <img src="{{ d.image.url }}" alt="Thumbnail deteksi">
         <div class="meta">
-          <a class="subject" href="{% url 'detector:result' d.pk %}">{{ d.display_label }}</a>
-          <div class="sub">{{ d.confidence_percent }}% keyakinan &middot; {{ d.keypoints_display }} keypoint</div>
+          <div class="log-title-row">
+            <a class="subject" href="{% url 'detector:result' d.pk %}">{{ d.display_label }}</a>
+            {% if d.is_acne %}
+              <span class="tag acne">Jerawat</span>
+            {% else %}
+              <span class="tag clear">Normal</span>
+            {% endif %}
+          </div>
+          <div class="sub">{{ d.confidence_percent }}% keyakinan &middot; {{ d.keypoints_display }} keypoint &middot; {{ d.inference_ms }} ms</div>
         </div>
         <div class="stamp">{{ d.created_at|date:"j M, H:i" }}</div>
+        <div class="log-actions">
+          <a class="btn btn-secondary btn-sm" href="{% url 'detector:result' d.pk %}">Lihat</a>
+        </div>
       </li>
     {% endfor %}
   </ul>
@@ -136,14 +255,291 @@
     var button = document.getElementById("submit-btn");
     var spinner = document.getElementById("spinner");
 
-    function show(file) {
-      if (!file) return;
-      zone.classList.add("has-file");
-      fileLabel.hidden = false;
-      fileLabel.textContent = file.name + " · " + (file.size / 1024 / 1024).toFixed(1) + " MB";
+    var tabUpload = document.getElementById("tab-upload");
+    var tabCamera = document.getElementById("tab-camera");
+    var cameraPanel = document.getElementById("camera-panel");
+    var video = document.getElementById("camera-video");
+    var cameraStatus = document.getElementById("camera-status");
+    var btnFlipCam = document.getElementById("btn-flip-cam");
+    var btnCapture = document.getElementById("btn-capture");
+
+    var cropPanel = document.getElementById("crop-panel");
+    var canvas = document.getElementById("crop-canvas");
+    var ctx = canvas.getContext("2d");
+    var previewName = document.getElementById("preview-name");
+    var previewDims = document.getElementById("preview-dims");
+    var cropHint = document.getElementById("crop-hint");
+    var btnApplyCrop = document.getElementById("btn-apply-crop");
+    var btnClearSel = document.getElementById("btn-clear-sel");
+    var btnResetCrop = document.getElementById("btn-reset-crop");
+    var btnChangePhoto = document.getElementById("btn-change-photo");
+
+    var stream = null;
+    var facingMode = "environment";
+    var originalFile = null;
+    var currentImage = null;
+    var isCropped = false;
+    var displayScale = 1;
+    var dragging = false;
+    var startPt = null;
+    var selection = null; // {x, y, w, h} in canvas coordinates
+
+    function stopCamera() {
+      if (stream) {
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        stream = null;
+      }
+      video.srcObject = null;
     }
 
-    input.addEventListener("change", function () { show(input.files[0]); });
+    function startCamera() {
+      stopCamera();
+      cameraStatus.hidden = false;
+      cameraStatus.textContent = "Mengakses kamera perangkat…";
+      video.hidden = true;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        cameraStatus.textContent = "Browser ini tidak mendukung akses kamera langsung.";
+        return;
+      }
+      navigator.mediaDevices.getUserMedia({
+        video: { facingMode: facingMode, width: { ideal: 1280 }, height: { ideal: 960 } },
+        audio: false
+      }).then(function (s) {
+        stream = s;
+        video.srcObject = s;
+        video.hidden = false;
+        cameraStatus.hidden = true;
+      }).catch(function () {
+        cameraStatus.textContent = "Izin kamera ditolak atau kamera tidak ditemukan.";
+      });
+    }
+
+    function setTab(mode) {
+      if (mode === "camera") {
+        tabCamera.classList.add("active");
+        tabCamera.setAttribute("aria-selected", "true");
+        tabUpload.classList.remove("active");
+        tabUpload.setAttribute("aria-selected", "false");
+        zone.hidden = true;
+        cropPanel.hidden = true;
+        cameraPanel.hidden = false;
+        startCamera();
+      } else {
+        stopCamera();
+        tabUpload.classList.add("active");
+        tabUpload.setAttribute("aria-selected", "true");
+        tabCamera.classList.remove("active");
+        tabCamera.setAttribute("aria-selected", "false");
+        cameraPanel.hidden = true;
+        if (currentImage) {
+          zone.hidden = true;
+          cropPanel.hidden = false;
+        } else {
+          zone.hidden = false;
+          cropPanel.hidden = true;
+        }
+      }
+    }
+
+    tabUpload.addEventListener("click", function () { setTab("upload"); });
+    tabCamera.addEventListener("click", function () { setTab("camera"); });
+
+    btnFlipCam.addEventListener("click", function () {
+      facingMode = facingMode === "environment" ? "user" : "environment";
+      startCamera();
+    });
+
+    function assignFileToInput(file) {
+      var dt = new DataTransfer();
+      dt.items.add(file);
+      input.files = dt.files;
+      fileLabel.hidden = false;
+      fileLabel.textContent = file.name + " · " + (file.size / 1024 / 1024).toFixed(2) + " MB";
+    }
+
+    function renderCanvas() {
+      if (!currentImage) return;
+      var maxW = 640;
+      var maxH = 380;
+      var ratio = Math.min(maxW / currentImage.naturalWidth, maxH / currentImage.naturalHeight, 1);
+      displayScale = ratio;
+      canvas.width = Math.round(currentImage.naturalWidth * ratio);
+      canvas.height = Math.round(currentImage.naturalHeight * ratio);
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(currentImage, 0, 0, canvas.width, canvas.height);
+
+      if (selection && selection.w > 8 && selection.h > 8) {
+        ctx.fillStyle = "rgba(15, 23, 42, 0.48)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(selection.x, selection.y, selection.w, selection.h);
+        ctx.clip();
+        ctx.drawImage(currentImage, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
+
+        ctx.strokeStyle = "#14b8a6";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(selection.x, selection.y, selection.w, selection.h);
+
+        var realW = Math.round(selection.w / displayScale);
+        var realH = Math.round(selection.h / displayScale);
+        cropHint.textContent = "Area terpilih: " + realW + " × " + realH + " px. Klik 'Potong Area' atau langsung 'Mulai Deteksi'.";
+        btnApplyCrop.hidden = false;
+        btnClearSel.hidden = false;
+      } else {
+        cropHint.textContent = "Tarik kursor pada gambar untuk memotong (crop) khusus area kulit/jerawat.";
+        btnApplyCrop.hidden = true;
+        btnClearSel.hidden = true;
+      }
+    }
+
+    function loadFileIntoStage(file, asOriginal) {
+      if (!file) return;
+      if (asOriginal) {
+        originalFile = file;
+        isCropped = false;
+      }
+      assignFileToInput(file);
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        currentImage = img;
+        selection = null;
+        previewName.textContent = file.name;
+        previewDims.textContent = img.naturalWidth + " × " + img.naturalHeight + " px";
+        btnResetCrop.hidden = !isCropped;
+        stopCamera();
+        cameraPanel.hidden = true;
+        zone.hidden = true;
+        cropPanel.hidden = false;
+        tabUpload.classList.add("active");
+        tabCamera.classList.remove("active");
+        renderCanvas();
+      };
+      img.src = url;
+    }
+
+    btnCapture.addEventListener("click", function () {
+      if (!video.videoWidth) return;
+      var temp = document.createElement("canvas");
+      temp.width = video.videoWidth;
+      temp.height = video.videoHeight;
+      temp.getContext("2d").drawImage(video, 0, 0);
+      temp.toBlob(function (blob) {
+        if (!blob) return;
+        var captured = new File([blob], "kamera-kulit.jpg", { type: "image/jpeg" });
+        loadFileIntoStage(captured, true);
+      }, "image/jpeg", 0.92);
+    });
+
+    function getCanvasCoords(evt) {
+      var rect = canvas.getBoundingClientRect();
+      var clientX = evt.touches ? evt.touches[0].clientX : evt.clientX;
+      var clientY = evt.touches ? evt.touches[0].clientY : evt.clientY;
+      var scaleX = canvas.width / rect.width;
+      var scaleY = canvas.height / rect.height;
+      return {
+        x: Math.max(0, Math.min(canvas.width, (clientX - rect.left) * scaleX)),
+        y: Math.max(0, Math.min(canvas.height, (clientY - rect.top) * scaleY))
+      };
+    }
+
+    function onPointerDown(evt) {
+      if (!currentImage) return;
+      evt.preventDefault();
+      dragging = true;
+      startPt = getCanvasCoords(evt);
+      selection = { x: startPt.x, y: startPt.y, w: 0, h: 0 };
+      renderCanvas();
+    }
+
+    function onPointerMove(evt) {
+      if (!dragging || !startPt) return;
+      evt.preventDefault();
+      var pt = getCanvasCoords(evt);
+      selection = {
+        x: Math.min(startPt.x, pt.x),
+        y: Math.min(startPt.y, pt.y),
+        w: Math.abs(pt.x - startPt.x),
+        h: Math.abs(pt.y - startPt.y)
+      };
+      renderCanvas();
+    }
+
+    function onPointerUp() {
+      if (!dragging) return;
+      dragging = false;
+      if (selection && (selection.w < 16 || selection.h < 16)) {
+        selection = null;
+      }
+      renderCanvas();
+    }
+
+    canvas.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("mousemove", onPointerMove);
+    window.addEventListener("mouseup", onPointerUp);
+    canvas.addEventListener("touchstart", onPointerDown, { passive: false });
+    canvas.addEventListener("touchmove", onPointerMove, { passive: false });
+    window.addEventListener("touchend", onPointerUp);
+
+    function applySelectionCrop(callback) {
+      if (!currentImage || !selection || selection.w < 16 || selection.h < 16) {
+        if (callback) callback();
+        return;
+      }
+      var sx = Math.round(selection.x / displayScale);
+      var sy = Math.round(selection.y / displayScale);
+      var sw = Math.max(16, Math.round(selection.w / displayScale));
+      var sh = Math.max(16, Math.round(selection.h / displayScale));
+
+      var out = document.createElement("canvas");
+      out.width = sw;
+      out.height = sh;
+      out.getContext("2d").drawImage(currentImage, sx, sy, sw, sh, 0, 0, sw, sh);
+      out.toBlob(function (blob) {
+        if (!blob) {
+          if (callback) callback();
+          return;
+        }
+        isCropped = true;
+        var baseName = (originalFile ? originalFile.name : "foto.jpg").replace(/\.[^.]+$/, "");
+        var croppedFile = new File([blob], baseName + "-crop.jpg", { type: "image/jpeg" });
+        if (callback) {
+          assignFileToInput(croppedFile);
+          callback();
+        } else {
+          loadFileIntoStage(croppedFile, false);
+        }
+      }, "image/jpeg", 0.94);
+    }
+
+    btnApplyCrop.addEventListener("click", function () { applySelectionCrop(null); });
+    btnClearSel.addEventListener("click", function () {
+      selection = null;
+      renderCanvas();
+    });
+    btnResetCrop.addEventListener("click", function () {
+      if (originalFile) loadFileIntoStage(originalFile, true);
+    });
+    btnChangePhoto.addEventListener("click", function () {
+      currentImage = null;
+      originalFile = null;
+      selection = null;
+      isCropped = false;
+      input.value = "";
+      cropPanel.hidden = true;
+      zone.hidden = false;
+      input.click();
+    });
+
+    input.addEventListener("change", function () {
+      if (input.files && input.files[0]) {
+        loadFileIntoStage(input.files[0], true);
+      }
+    });
 
     ["dragenter", "dragover"].forEach(function (name) {
       zone.addEventListener(name, function (event) {
@@ -159,12 +555,23 @@
     });
     zone.addEventListener("drop", function (event) {
       if (!event.dataTransfer.files.length) return;
-      input.files = event.dataTransfer.files;
-      show(input.files[0]);
+      loadFileIntoStage(event.dataTransfer.files[0], true);
     });
 
-    form.addEventListener("submit", function () {
+    var submittingCropped = false;
+    form.addEventListener("submit", function (event) {
       if (!input.files.length) return;
+      if (!submittingCropped && selection && selection.w >= 16 && selection.h >= 16) {
+        event.preventDefault();
+        submittingCropped = true;
+        button.disabled = true;
+        button.textContent = "Memproses…";
+        spinner.classList.add("on");
+        applySelectionCrop(function () {
+          form.submit();
+        });
+        return;
+      }
       button.disabled = true;
       button.textContent = "Memproses…";
       spinner.classList.add("on");

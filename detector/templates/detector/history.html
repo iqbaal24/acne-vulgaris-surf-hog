@@ -1,13 +1,26 @@
 {% extends "base.html" %}
 
-{% block title %}Riwayat deteksi{% endblock %}
+{% block title %}Riwayat deteksi — AcneVision{% endblock %}
 
 {% block content %}
-<p class="eyebrow">Arsip</p>
-<h1>Riwayat deteksi</h1>
-<p class="lede">Lima puluh citra terakhir yang diproses, terbaru di atas.</p>
+<div class="page-intro-split">
+  <div>
+    <span class="eyebrow">Arsip Pemindaian</span>
+    <h1>Riwayat deteksi</h1>
+    <p class="lede">Lima puluh pemindaian citra terakhir yang tersimpan secara lokal.</p>
+  </div>
+  <div class="actions">
+    {% if detections %}
+      <form method="post" action="{% url 'detector:clear_history' %}" style="margin:0" onsubmit="return confirm('Hapus seluruh riwayat deteksi? Tindakan ini tidak dapat dibatalkan.');">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-danger btn-sm">Hapus Semua</button>
+      </form>
+    {% endif %}
+    <a class="btn btn-sm" href="{% url 'detector:index' %}">+ Deteksi Baru</a>
+  </div>
+</div>
 
-<dl class="metrics" style="margin: 28px 0 40px;">
+<dl class="metrics" style="margin-bottom: 28px;">
   <div>
     <dt>Total deteksi</dt>
     <dd>{{ total }}</dd>
@@ -26,19 +39,37 @@
   <ul class="log">
     {% for d in detections %}
       <li>
-        <img src="{{ d.image.url }}" alt="">
+        <img src="{{ d.image.url }}" alt="Thumbnail pemindaian">
         <div class="meta">
-          <a class="subject" href="{% url 'detector:result' d.pk %}">{{ d.display_label }}</a>
+          <div class="log-title-row">
+            <a class="subject" href="{% url 'detector:result' d.pk %}">{{ d.display_label }}</a>
+            {% if d.is_acne %}
+              <span class="tag acne">Jerawat</span>
+            {% else %}
+              <span class="tag clear">Normal</span>
+            {% endif %}
+          </div>
           <div class="sub">
             {{ d.confidence_percent }}% keyakinan &middot; {{ d.keypoints_display }} keypoint
             &middot; {{ d.inference_ms }} ms
           </div>
         </div>
         <div class="stamp">{{ d.created_at|date:"j M Y" }}<br>{{ d.created_at|date:"H:i" }}</div>
+        <div class="log-actions">
+          <a class="btn btn-secondary btn-sm" href="{% url 'detector:result' d.pk %}">Detail</a>
+          <form method="post" action="{% url 'detector:delete_detection' d.pk %}" style="margin:0" onsubmit="return confirm('Hapus item riwayat ini?');">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
+          </form>
+        </div>
       </li>
     {% endfor %}
   </ul>
 {% else %}
-  <p class="muted">Belum ada deteksi. <a href="{% url 'detector:index' %}">Unggah citra pertama</a>.</p>
+  <div class="empty-state">
+    <h2 style="margin-bottom:6px;">Belum ada riwayat deteksi</h2>
+    <p class="muted small" style="margin-bottom:18px;">Unggah foto kulit pertama Anda untuk memulai analisis SURF + HOG + SVM.</p>
+    <a class="btn" href="{% url 'detector:index' %}">Mulai Deteksi Pertama</a>
+  </div>
 {% endif %}
 {% endblock %}

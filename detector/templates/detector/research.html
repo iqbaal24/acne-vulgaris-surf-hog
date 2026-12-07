@@ -1,15 +1,17 @@
 {% extends "base.html" %}
 
-{% block title %}Hasil penelitian{% endblock %}
+{% block title %}Hasil penelitian — AcneVision{% endblock %}
 
 {% block content %}
-<p class="eyebrow">Reproduksi eksperimen</p>
-<h1>Hasil penelitian</h1>
-<p class="lede">
-  Seluruh angka pada halaman ini dihasilkan oleh model yang berjalan di aplikasi
-  ini, dilatih pada dataset yang sama dengan pembagian 80% data latih dan 20%
-  data uji.
-</p>
+<div class="page-intro">
+  <span class="eyebrow">Metodologi &amp; Evaluasi Eksperimen</span>
+  <h1>Hasil penelitian</h1>
+  <p class="lede">
+    Seluruh angka pada halaman ini dihasilkan secara langsung oleh eksperimen
+    <strong>SURF + HOG + SVM</strong> pada dataset yang sama dengan pembagian 80% data latih
+    dan 20% data uji per foto asli.
+  </p>
+</div>
 
 {% if not grid %}
   <div class="notice" style="margin-top: 28px;">

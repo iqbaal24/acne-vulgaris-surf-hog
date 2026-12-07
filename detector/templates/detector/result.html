@@ -1,199 +1,224 @@
 {% extends "base.html" %}
 
-{% block title %}Hasil deteksi{% endblock %}
+{% block title %}Hasil deteksi — AcneVision{% endblock %}
 
 {% block content %}
-<p class="eyebrow">Hasil klasifikasi</p>
-
-<div class="verdict">
-  <span class="label">{{ detection.display_label }}</span>
-  {% if detection.is_acne %}
-    <span class="tag acne">Jerawat terdeteksi</span>
-  {% else %}
-    <span class="tag clear">Tidak berjerawat</span>
-  {% endif %}
-  <span class="muted small">
-    mode {% if detection.mode == "binary" %}dua kelas{% else %}tiga kelas{% endif %}
-  </span>
+<div class="result-topbar">
+  <a class="back-link" href="{% url 'detector:index' %}">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+    Deteksi citra baru
+  </a>
+  <div class="actions">
+    <span class="tag neutral">{{ detection.created_at|date:"j M Y, H:i" }} &middot; {{ detection.inference_ms }} ms</span>
+    <form method="post" action="{% url 'detector:delete_detection' detection.pk %}" style="margin:0" onsubmit="return confirm('Hapus hasil deteksi ini dari riwayat?');">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
+    </form>
+  </div>
 </div>
-<p class="lede">{{ description }}</p>
 
-<section class="section">
-  <div class="section-head">
-    <h2>Keputusan utama</h2>
-    <span class="hint">akurasi uji biner 86,89%</span>
+<div class="result-grid">
+  <!-- Kolom Kiri: Visualisasi Citra & Penanda -->
+  <div class="result-visual-col">
+    <div class="card card-pad">
+      <div class="card-head">
+        <h2>Visualisasi Citra</h2>
+        {% if detection.result_image %}
+        <div class="mode-options" role="tablist">
+          <button type="button" class="source-tab active btn-sm" id="btn-view-marked" style="padding:4px 10px;font-size:0.78rem;">Penanda Lesi</button>
+          <button type="button" class="source-tab btn-sm" id="btn-view-orig" style="padding:4px 10px;font-size:0.78rem;">Foto Asli</button>
+        </div>
+        {% endif %}
+      </div>
+
+      <figure class="figure">
+        <div class="figure-frame">
+          {% if detection.result_image %}
+            <img id="img-marked" src="{{ detection.result_image.url }}" alt="Foto dengan kotak penanda lesi">
+            <img id="img-orig" src="{{ detection.image.url }}" alt="Foto asli yang diunggah" hidden>
+          {% else %}
+            <img src="{{ detection.image.url }}" alt="Foto yang diunggah">
+          {% endif %}
+        </div>
+
+        {% if detection.result_image %}
+          {% if detection.lesions %}
+            <figcaption>
+              <strong>{{ detection.lesion_total }} kandidat area</strong> ditandai oleh
+              {{ detection.boxes_drawn_by }} pada ruang warna CIELAB.
+            </figcaption>
+          {% elif detection.is_acne %}
+            <figcaption>
+              Model mengindikasikan adanya jerawat, namun {{ detection.boxes_drawn_by }}
+              tidak menemukan bercak kemerahan yang melewati ambang kontras lokal.
+            </figcaption>
+          {% else %}
+            <figcaption>
+              Tidak ada kotak penanda yang digambar karena citra terklasifikasi sebagai kulit normal.
+            </figcaption>
+          {% endif %}
+        {% else %}
+          <figcaption>Model belum terpasang, sehingga tidak ada hasil klasifikasi.</figcaption>
+        {% endif %}
+      </figure>
+    </div>
+
+    <div class="card card-pad">
+      <div class="card-head">
+        <h2>Legenda Warna Penanda</h2>
+      </div>
+      <ul class="legend-list">
+        <li>
+          <span class="legend-dot" style="background: #b23a2c"></span>
+          <span class="legend-name">Jerawat / Papula</span>
+          <span class="legend-note">area inflamasi kemerahan</span>
+        </li>
+        <li>
+          <span class="legend-dot" style="background: #bf9126"></span>
+          <span class="legend-name">Pustula</span>
+          <span class="legend-note">inflamasi dengan inti purulen</span>
+        </li>
+        <li>
+          <span class="legend-dot legend-dot--empty"></span>
+          <span class="legend-name">Kulit Normal</span>
+          <span class="legend-note">tanpa kotak penanda</span>
+        </li>
+      </ul>
+    </div>
   </div>
-  <ul class="rows">
-    <li>
-      <span class="name">
-        {% if detection.is_acne %}Ada jerawat{% else %}Kulit normal (tidak berjerawat){% endif %}
-      </span>
-      <span class="bar lead"><i style="width: {{ detection.binary_confidence_percent }}%"></i></span>
-      <span class="value">{{ detection.binary_confidence_percent }}%</span>
-    </li>
-  </ul>
-  {% if not detection.is_acne %}
-    <p class="small muted" style="margin-top: 12px;">
-      Model menyatakan tidak ada lesi inflamasi pada area yang dianalisis.
-    </p>
-  {% endif %}
-</section>
 
-<figure class="figure">
-  {% if detection.result_image %}
-    <img src="{{ detection.result_image.url }}" alt="Foto dengan kotak penanda lesi">
-    {% if detection.lesions %}
-      <figcaption>
-        <strong>{{ detection.lesion_total }} lesi</strong> terdeteksi oleh
-        {{ detection.boxes_drawn_by }}, masing-masing dalam kotak berwarna sesuai
-        jenisnya. Rincian per jenis ada di bawah gambar.
-      </figcaption>
-    {% elif detection.is_acne %}
-      <figcaption>
-        Model menyatakan ada jerawat, tetapi {{ detection.boxes_drawn_by }}
-        tidak menemukan lesi yang lolos ambang keyakinan pada citra ini.
-        Keputusan tetap berlaku untuk seluruh citra; ketiadaan kotak bukan
-        berarti tidak ada jerawat.
-      </figcaption>
-    {% else %}
-      <figcaption>
-        Tidak ada kotak yang digambar karena model menyatakan kulit tidak
-        berjerawat.
-      </figcaption>
-    {% endif %}
-  {% else %}
-    <img src="{{ detection.image.url }}" alt="Foto yang diunggah">
-    <figcaption>Model belum terpasang, sehingga tidak ada hasil klasifikasi.</figcaption>
-  {% endif %}
-</figure>
-
-{% if detection.lesion_counts %}
-<section class="section">
-  <div class="section-head">
-    <h2>Lesi per jenis</h2>
-    <span class="hint">{{ detection.lesion_total }} kotak</span>
-  </div>
-  <ul class="rows">
-    {% for row in detection.lesion_counts %}
-      <li>
-        <span class="name">
-          <span class="legend-dot" style="background: {{ row.color }}"></span>
-          {{ row.name }}
+  <!-- Kolom Kanan: Diagnosis, Probabilitas, Metrik SURF+HOG, Saran -->
+  <div class="result-detail-col">
+    <div class="card card-pad">
+      <div class="verdict-header">
+        <span class="eyebrow" style="margin:0;">Hasil klasifikasi</span>
+        {% if detection.is_acne %}
+          <span class="tag acne">Jerawat terdeteksi</span>
+        {% else %}
+          <span class="tag clear">Tidak berjerawat</span>
+        {% endif %}
+        <span class="tag neutral">
+          Mode {% if detection.mode == "binary" %}dua kelas{% else %}tiga kelas{% endif %}
         </span>
-        <span class="bar lead"><i style="width: {% widthratio row.count detection.lesion_total 100 %}%"></i></span>
-        <span class="value">{{ row.count }}</span>
-      </li>
-    {% endfor %}
-  </ul>
-</section>
-{% endif %}
+      </div>
 
-<section class="section">
-  <div class="section-head">
-    <h2>Arti warna kotak</h2>
-  </div>
-  <ul class="legend-list">
-    <li>
-      <span class="legend-dot" style="background: #b23a2c"></span>
-      <span class="legend-name">Papula</span>
-      <span class="legend-note">inflamasi padat, tanpa nanah</span>
-    </li>
-    <li>
-      <span class="legend-dot" style="background: #bf9126"></span>
-      <span class="legend-name">Pustula</span>
-      <span class="legend-note">inflamasi dengan nanah</span>
-    </li>
-    <li>
-      <span class="legend-dot" style="background: #7d3f98"></span>
-      <span class="legend-name">Nodul / kista</span>
-      <span class="legend-note">lesi lebih dalam dan lebih besar</span>
-    </li>
-    <li>
-      <span class="legend-dot" style="background: #4a6d8c"></span>
-      <span class="legend-name">Komedo</span>
-      <span class="legend-note">whitehead / blackhead, non-inflamasi</span>
-    </li>
-    <li>
-      <span class="legend-dot legend-dot--empty"></span>
-      <span class="legend-name">Kulit normal</span>
-      <span class="legend-note">tanpa penanda</span>
-    </li>
-  </ul>
-  <p class="small muted" style="margin-top: 14px;">
-    Warna mengikuti jenis yang diprediksi untuk <em>masing-masing lesi</em>, jadi
-    satu foto bisa memuat beberapa warna sekaligus.
-  </p>
-</section>
-
-<section class="section">
-  <div class="section-head">
-    <h2>Jenis lesi</h2>
-    <span class="hint">
-      {% if detection.type_confident %}terklasifikasi
-      {% elif not detection.is_acne and detection.label != "undetermined" %}kulit normal
-      {% else %}belum dapat dipastikan{% endif %}
-    </span>
-  </div>
-  <ul class="rows">
-    {% for name, percent in detection.ranked_probabilities %}
-      <li>
-        <span class="name">{{ name }}</span>
-        <span class="bar {% if forloop.first %}lead{% endif %}"><i style="width: {{ percent }}%"></i></span>
-        <span class="value">{{ percent }}%</span>
-      </li>
-    {% empty %}
-      <li><span class="muted">Model belum terpasang, sehingga tidak ada probabilitas kelas.</span></li>
-    {% endfor %}
-  </ul>
-  {% if not detection.type_confident and detection.is_acne or detection.label == "undetermined" %}
-    <p class="small muted" style="margin-top: 14px;">
-      Papula dan pustula memiliki karakteristik visual yang sangat berdekatan
-      pada dataset ini, sehingga model melaporkan hasil apa adanya daripada
-      memaksakan salah satu kelas. Rincian ada di halaman
-      <a href="{% url 'detector:research' %}">Penelitian</a>.
-    </p>
-  {% endif %}
-</section>
-
-<section class="section">
-  <div class="section-head">
-    <h2>Ringkasan ekstraksi fitur</h2>
-  </div>
-  <dl class="metrics">
-    <div>
-      <dt>Keypoint SURF</dt>
-      <dd>{{ detection.keypoints_display }}</dd>
+      <div class="verdict">
+        <span class="label">{{ detection.display_label }}</span>
+      </div>
+      <p class="lede" style="margin-top:6px;">{{ description }}</p>
     </div>
-    <div>
-      <dt>Respons det(H) terkuat</dt>
-      <dd>{{ detection.strongest|floatformat:0 }}</dd>
-    </div>
-    <div>
-      <dt>Waktu inferensi</dt>
-      <dd>{{ detection.inference_ms }} <small>ms</small></dd>
-    </div>
-    <div>
-      <dt>Cakupan analisis</dt>
-      <dd><span class="small">seluruh citra</span></dd>
-    </div>
-  </dl>
-  <p class="small muted" style="margin-top: 12px;">
-    Jumlah keypoint adalah statistik ekstraksi fitur, bukan jumlah jerawat.
-    SURF memilih titik dengan kontras Hessian tertinggi, yang pada foto wajah
-    bisa berupa tepi hidung, bayangan rahang, atau garis rambut.
-  </p>
-</section>
 
-<section class="section">
-  <div class="section-head">
-    <h2>Tindak lanjut</h2>
+    <div class="card card-pad">
+      <div class="card-head">
+        <h2>Keputusan utama</h2>
+        <span class="hint">akurasi uji biner 86,89%</span>
+      </div>
+      <ul class="rows">
+        <li>
+          <span class="name">
+            {% if detection.is_acne %}Terindikasi jerawat{% else %}Kulit normal{% endif %}
+          </span>
+          <span class="bar {% if detection.is_acne %}acne-bar{% else %}lead{% endif %}">
+            <i style="width: {{ detection.binary_confidence_percent }}%"></i>
+          </span>
+          <span class="value">{{ detection.binary_confidence_percent }}%</span>
+        </li>
+      </ul>
+    </div>
+
+    <div class="card card-pad">
+      <div class="card-head">
+        <h2>Jenis lesi</h2>
+        <span class="hint">
+          {% if detection.type_confident %}terklasifikasi
+          {% elif not detection.is_acne and detection.label != "undetermined" %}kulit normal
+          {% else %}belum dapat dipastikan{% endif %}
+        </span>
+      </div>
+      <ul class="rows">
+        {% for name, percent in detection.ranked_probabilities %}
+          <li>
+            <span class="name">{{ name }}</span>
+            <span class="bar {% if forloop.first %}lead{% endif %}"><i style="width: {{ percent }}%"></i></span>
+            <span class="value">{{ percent }}%</span>
+          </li>
+        {% empty %}
+          <li><span class="muted">Model belum terpasang, sehingga tidak ada probabilitas kelas.</span></li>
+        {% endfor %}
+      </ul>
+      {% if not detection.type_confident and detection.is_acne or detection.label == "undetermined" %}
+        <p class="small muted" style="margin-top: 14px;">
+          Skor probabilitas antara papula dan pustula berdekatan pada citra ini, sehingga sistem
+          melaporkan hasil apa adanya tanpa memaksakan salah satu subtipe.
+        </p>
+      {% endif %}
+    </div>
+
+    <div class="card card-pad">
+      <div class="card-head">
+        <h2>Ringkasan ekstraksi fitur</h2>
+        <span class="hint">SURF + HOG</span>
+      </div>
+      <dl class="metrics">
+        <div>
+          <dt>Keypoint SURF</dt>
+          <dd>{{ detection.keypoints_display }}</dd>
+        </div>
+        <div>
+          <dt>Respons det(H) Terkuat</dt>
+          <dd>{{ detection.strongest|floatformat:0 }}</dd>
+        </div>
+        <div>
+          <dt>Waktu Inferensi</dt>
+          <dd>{{ detection.inference_ms }} <small>ms</small></dd>
+        </div>
+        <div>
+          <dt>Metode</dt>
+          <dd><span class="small">SURF &middot; HOG &middot; SVM</span></dd>
+        </div>
+      </dl>
+      <p class="small muted" style="margin-top: 12px;">
+        Jumlah keypoint adalah statistik titik minat Hessian pada tekstur kulit, bukan hitungan jumlah jerawat.
+      </p>
+    </div>
+
+    <div class="card card-pad">
+      <div class="card-head">
+        <h2>Tindak lanjut &amp; Catatan</h2>
+      </div>
+      <p>{{ advice }}</p>
+      <p class="small muted" style="margin-top:10px;">{{ disclaimer }}</p>
+    </div>
+
+    <div class="actions">
+      <a class="btn" href="{% url 'detector:index' %}">Deteksi Citra Lain</a>
+      <a class="btn btn-secondary" href="{% url 'detector:history' %}">Lihat Riwayat</a>
+    </div>
   </div>
-  <p>{{ advice }}</p>
-  <p class="small muted">{{ disclaimer }}</p>
-</section>
-
-<div class="inline-links">
-  <a href="{% url 'detector:index' %}">Deteksi citra lain</a>
-  <a href="{% url 'detector:history' %}">Riwayat deteksi</a>
 </div>
+
+{% if detection.result_image %}
+<script>
+  (function () {
+    var btnMarked = document.getElementById("btn-view-marked");
+    var btnOrig = document.getElementById("btn-view-orig");
+    var imgMarked = document.getElementById("img-marked");
+    var imgOrig = document.getElementById("img-orig");
+    if (!btnMarked || !btnOrig) return;
+
+    btnMarked.addEventListener("click", function () {
+      btnMarked.classList.add("active");
+      btnOrig.classList.remove("active");
+      imgMarked.hidden = false;
+      imgOrig.hidden = true;
+    });
+    btnOrig.addEventListener("click", function () {
+      btnOrig.classList.add("active");
+      btnMarked.classList.remove("active");
+      imgOrig.hidden = false;
+      imgMarked.hidden = true;
+    });
+  })();
+</script>
+{% endif %}
 {% endblock %}

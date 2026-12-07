@@ -3,20 +3,35 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Deteksi Acne Vulgaris{% endblock %}</title>
-  <meta name="description" content="Deteksi acne vulgaris menggunakan ekstraksi fitur SURF + HOG + warna dan klasifikasi SVM untuk kulit normal, papula, dan pustula.">
-  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <title>{% block title %}AcneVision — Sistem Deteksi Acne Vulgaris{% endblock %}</title>
+  <meta name="description" content="AcneVision: Sistem deteksi dini acne vulgaris menggunakan ekstraksi fitur SURF + HOG + warna dan klasifikasi SVM untuk kulit normal, papula, dan pustula.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}?v=2">
 </head>
 <body>
 <header class="site-head">
   <div class="shell">
     <a class="brand" href="{% url 'detector:index' %}">
-      <strong>Deteksi Acne Vulgaris</strong>
-      <span>{{ backend_name }}</span>
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="M21 21l-4.35-4.35"></path>
+          <circle cx="11" cy="11" r="2.5"></circle>
+        </svg>
+      </span>
+      <span class="brand-text">
+        <span class="brand-title-row">
+          <strong>AcneVision</strong>
+          <span class="brand-badge">{{ backend_name }}</span>
+        </span>
+        <span class="brand-sub">Sistem Deteksi Acne Vulgaris</span>
+      </span>
     </a>
-    <nav class="nav">
+    <nav class="nav" aria-label="Navigasi utama">
       <a href="{% url 'detector:index' %}"
-         class="{% if request.resolver_match.url_name == 'index' %}active{% endif %}">Deteksi</a>
+         class="{% if request.resolver_match.url_name == 'index' or request.resolver_match.url_name == 'result' %}active{% endif %}">Deteksi</a>
       <a href="{% url 'detector:history' %}"
          class="{% if request.resolver_match.url_name == 'history' %}active{% endif %}">Riwayat</a>
       <a href="{% url 'detector:research' %}"
@@ -32,8 +47,9 @@
 </main>
 
 <footer class="footer">
-  <div class="shell">
-    <p>Tugas Akhir PCVK &middot; Analisis Kinerja Ekstraksi Fitur SURF dan HOG pada Deteksi Acne Vulgaris</p>
+  <div class="shell footer-inner">
+    <span><strong>AcneVision</strong> &middot; Sistem Skrining Dini Acne Vulgaris</span>
+    <span>Pengolahan Citra &amp; Visi Komputer (SURF + HOG + SVM)</span>
   </div>
 </footer>
 </body>
