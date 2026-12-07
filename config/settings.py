@@ -143,19 +143,7 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = MAX_UPLOAD_SIZE_MB * 1024 * 1024
 # "Penelitian" page renders.
 
 ML_WEIGHTS_DIR = BASE_DIR / "ml" / "weights"
-# The served backend: "cnn" (MobileNetV2 + SVM, 90.16% test) or "surf_hog"
-# (journal reproduction, 80.33% test). The CNN bundle wins on this dataset.
-ML_WEIGHTS_FILENAME = os.environ.get("ML_WEIGHTS_FILENAME", "svm_cnn.joblib")
+# Classical ML pipeline from the journal: SURF + HOG + colour + SVM.
+ML_WEIGHTS_FILENAME = os.environ.get("ML_WEIGHTS_FILENAME", "svm_surf_hog.joblib")
 ML_RESULTS_DIR = BASE_DIR / "ml_training" / "results"
 ML_TRAINING_DIR = BASE_DIR / "ml_training"
-
-# Class-activation overlay: linear probe over MobileNetV2 conv features, plus the
-# copy of the backbone that exposes the 7x7x1280 map.
-ML_CAM_BUNDLE = BASE_DIR / "ml" / "weights" / "svm_cam.joblib"
-ML_CAM_CONV_MODEL = BASE_DIR / "ml" / "weights" / "mobilenetv2-conv.onnx"
-
-# Lesion detector: YOLOv8 exported to ONNX by ml_training/train_yolo.py, plus a
-# JSON sidecar carrying the export size and class names. Served through ONNX
-# Runtime, so the web process needs neither torch nor ultralytics. When this file
-# is missing the app falls back to the heuristic redness detector.
-ML_YOLO_MODEL = BASE_DIR / "ml" / "weights" / "yolo_lesions.onnx"

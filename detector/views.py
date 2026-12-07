@@ -53,7 +53,6 @@ def index(request):
             "model_ready": model_available(),
             "weights_filename": settings.ML_WEIGHTS_FILENAME,
             "surf_best": _load_json("best.json"),
-            "cnn_best": (_load_json("cnn.json") or {}).get("best"),
             "recent": Detection.objects.all()[:3],
         },
     )
@@ -105,8 +104,6 @@ def research(request):
     grid = _load_json("grid.json")
     best = _load_json("best.json")
     similarity = _load_json("similarity.json")
-    cnn = _load_json("cnn.json")
-    yolo = _load_json("yolo.json")
 
     stats_path = Path(settings.ML_TRAINING_DIR) / "data" / "dataset_stats.json"
     dataset_stats = None
@@ -183,19 +180,6 @@ def research(request):
             for label, stats in best.get("per_class", {}).items()
         ]
 
-    cnn_matrix = []
-    if cnn and cnn.get("best"):
-        for index, row in enumerate(cnn["best"]["confusion_matrix"]):
-            cnn_matrix.append(
-                {
-                    "name": class_headers[index],
-                    "cells": [
-                        {"value": value, "is_diagonal": i == index}
-                        for i, value in enumerate(row)
-                    ],
-                }
-            )
-
     return render(
         request,
         "detector/research.html",
@@ -207,9 +191,6 @@ def research(request):
             "table_extension": pivot("extension"),
             "matrix": matrix,
             "per_class": per_class,
-            "cnn": cnn,
-            "cnn_matrix": cnn_matrix,
-            "yolo": yolo,
             "dataset_stats": dataset_stats,
             "leakage_check": leakage_check,
             "classes": labels.CLASSES,

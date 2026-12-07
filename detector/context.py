@@ -8,11 +8,9 @@ own context (history, result).
 
 from django.conf import settings
 
-CNN_BUNDLE = "svm_cnn.joblib"
 SURF_BUNDLE = "svm_surf_hog.joblib"
 
 BACKEND_NAMES = {
-    CNN_BUNDLE: "MobileNetV2 · SVM",
     SURF_BUNDLE: "SURF · HOG · SVM",
 }
 
@@ -20,6 +18,6 @@ BACKEND_NAMES = {
 def backend(request):
     filename = settings.ML_WEIGHTS_FILENAME
     return {
-        "is_cnn_backend": filename == CNN_BUNDLE,
-        "backend_name": BACKEND_NAMES.get(filename, "model klasifikasi"),
+        "is_cnn_backend": False,
+        "backend_name": BACKEND_NAMES.get(filename, "SURF · HOG · SVM"),
     }

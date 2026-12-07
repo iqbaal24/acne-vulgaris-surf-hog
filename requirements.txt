@@ -1,4 +1,4 @@
-# Web app + ML inference (CPU only, no torch/OpenCV needed)
+# Web app + ML inference (CPU only, no torch/OpenCV/ONNX needed)
 Django>=5.2,<6.0
 Pillow>=11.0
 numpy>=2.0,<2.8
@@ -6,10 +6,6 @@ scipy>=1.14
 scikit-learn>=1.5
 scikit-image>=0.24
 joblib>=1.4
-
-# Serves both ONNX models: the MobileNetV2 backbone (CAM overlay) and the YOLO
-# lesion detector. Keeps torch/ultralytics out of the web process.
-onnxruntime>=1.20
 
 # Dataset download helper used by the training scripts
 kagglehub>=0.3

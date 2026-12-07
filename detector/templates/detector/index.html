@@ -4,28 +4,19 @@
 <p class="eyebrow">Klasifikasi tiga kelas</p>
 <h1>Unggah foto area kulit</h1>
 <p class="lede">
-  {% if is_cnn_backend %}
-    Sistem mengekstraksi fitur citra menggunakan MobileNetV2, lalu
-    mengklasifikasikannya sebagai kulit normal, papula, atau pustula
-    menggunakan SVM dan menandai area lesi pada foto hasil.
-  {% else %}
-    Sistem mengekstraksi keypoint SURF, membentuk region of interest, menghitung
-    fitur tekstur HOG, lalu mengklasifikasikan citra sebagai kulit normal,
-    papula, atau pustula menggunakan SVM.
-  {% endif %}
+  Sistem mengekstraksi keypoint SURF, membentuk region of interest (ROI),
+  menghitung fitur tekstur HOG dan ringkasan warna, lalu mengklasifikasikan
+  citra sebagai kulit normal, papula, atau pustula menggunakan SVM.
+  <span class="small muted">Gunakan foto close-up area kulit (hindari hidung, bibir, rambut, atau teks/watermark).</span>
 </p>
 
 {% if not model_ready %}
   <div class="notice">
     <strong>Model belum terpasang</strong>
     Unggahan tetap tersimpan, tetapi hasil klasifikasi akan kosong. Jalankan
-    {% if is_cnn_backend %}
-      <span class="mono">python ml_training/train_cnn.py</span>
-    {% else %}
-      <span class="mono">python ml_training/train_svm.py</span>
-    {% endif %}
+    <span class="mono">python ml_training/train_svm.py</span>
     untuk membuat
-    <span class="mono">ml/weights/{{ weights_filename|default:"svm_cnn.joblib" }}</span>.
+    <span class="mono">ml/weights/{{ weights_filename|default:"svm_surf_hog.joblib" }}</span>.
   </div>
 {% endif %}
 
@@ -71,64 +62,22 @@
 
 <section class="section">
   <div class="section-head">
-    <h2>Cara kerja</h2>
-    <span class="hint">model yang melayani prediksi</span>
+    <h2>Cara kerja: SURF + HOG + SVM</h2>
+    <span class="hint">metode jurnal &amp; ekstensi warna</span>
   </div>
   <ol class="steps">
-    {% if is_cnn_backend %}
-      <li><strong>Praproses.</strong> Citra RGB di-resize ke 224&times;224 dan
-        dinormalisasi dengan rata-rata serta simpangan baku ImageNet.</li>
-      <li><strong>Ekstraksi fitur.</strong> MobileNetV2 pra-latih (bobot ImageNet,
-        dijalankan lewat ONNX Runtime di CPU) menghasilkan vektor 1.280 dimensi
-        dari layer konvolusi terakhir.</li>
-      <li><strong>Klasifikasi.</strong> SVM linear memetakan vektor itu ke tiga
-        kelas: kulit normal, papula, atau pustula.</li>
-    {% else %}
-      <li><strong>Praproses.</strong> Citra RGB dikonversi ke grayscale dan
-        di-resize ke 256&times;256 piksel.</li>
-      <li><strong>Ekstraksi fitur SURF &amp; HOG.</strong> Detektor Hessian SURF
-        menentukan keypoint (<span class="mono">det(H) &ge; 1000</span>) dan ROI,
-        lalu fitur tekstur HOG dan ringkasan warna diekstraksi dari ROI.</li>
-      <li><strong>Klasifikasi.</strong> SVM memetakan vektor fitur gabungan ke
-        tiga kelas: kulit normal, papula, atau pustula.</li>
-    {% endif %}
-    <li><strong>Deteksi lesi.</strong> YOLOv8 yang dilatih pada 2.973 foto
-      ber-anotasi menemukan setiap lesi, menggambar kotak pada posisinya, dan
-      menamai jenisnya: papula, pustula, nodul/kista, atau komedo. Tahap ini
-      berjalan terlepas dari backend klasifikasi yang dipakai.</li>
-  </ol>
-  <p class="small muted" style="margin-top: 14px;">
-    Dua model menjawab dua pertanyaan berbeda: klasifier menilai <em>seluruh
-    citra</em> (ada jerawat atau tidak), YOLO menilai <em>tiap lesi</em> (di mana
-    dan jenis apa). Alur penelitian asli (SURF + HOG + SVM) tetap tersedia dan
-    diukur di halaman <a href="{% url 'detector:research' %}">Penelitian</a>:
-    {% if surf_best and cnn_best %}
-      akurasi data uji {{ surf_best.test_accuracy|floatformat:2 }}% untuk
-      SURF + HOG + SVM, {{ cnn_best.test_accuracy|floatformat:2 }}% untuk
-      MobileNetV2 + SVM pada split yang sama.
-    {% else %}
-      rinciannya beserta matriks konfusi ada di sana.
-    {% endif %}
-  </p>
-</section>
-
-<section class="section">
-  <div class="section-head">
-    <h2>Alur penelitian: SURF + HOG + SVM</h2>
-    <span class="hint">reproduksi jurnal</span>
-  </div>
-  <ol class="steps">
-    <li><strong>Keypoint SURF.</strong> Citra RGB dikonversi ke grayscale dan
-      di-resize ke 256&times;256, lalu detektor Hessian menerima titik dengan
-      <span class="mono">det(H) &ge; 1000</span>. Titik terkuat pada skala kecil
-      dipakai sebagai pusat region of interest &mdash; skala kasar selalu menang
-      dan jatuh di tepi hidung atau garis rambut, bukan di lesi.</li>
-    <li><strong>Deskriptor HOG + warna.</strong> ROI dibagi menjadi sel, histogram
-      gradien berorientasi dihitung per sel, lalu ditambah ringkasan warna dari
-      ROI yang sama. Warna bukan hiasan: inti purulen dan papula padat punya
-      kroma berbeda, dan konversi grayscale membuangnya.</li>
-    <li><strong>Klasifikasi SVM.</strong> Vektor fitur digabung, diskalakan, lalu
-      dipetakan ke tiga kelas (kulit normal, papula, pustula) oleh SVM.</li>
+    <li><strong>Praproses &amp; Keypoint SURF.</strong> Citra RGB dikonversi ke
+      grayscale dan di-resize ke 256&times;256 piksel, lalu detektor Hessian
+      SURF menerima titik dengan <span class="mono">det(H) &ge; 1000</span>.
+      Titik terkuat dipakai sebagai pusat region of interest (ROI).</li>
+    <li><strong>Deskriptor HOG + warna.</strong> ROI dinormalisasi ke
+      64&times;64 piksel, dihitung histogram gradien berorientasi (HOG) per sel,
+      lalu digabung dengan 64 fitur deskriptor SURF dan 10 fitur ringkasan warna
+      ROI.</li>
+    <li><strong>Klasifikasi SVM &amp; Penanda Area.</strong> Vektor fitur
+      gabungan diskalakan dan diprediksi oleh SVM ke tiga kelas (kulit normal,
+      papula, pustula), sementara detektor bercak warna klasik (CIELAB) menandai
+      kandidat area lesi.</li>
   </ol>
   {% if surf_best %}
   <dl class="metrics">
@@ -151,18 +100,9 @@
   </dl>
   {% endif %}
   <p class="small muted" style="margin-top: 14px;">
-    {% if is_cnn_backend %}
-      Alur ini adalah reproduksi alur penelitian dan tidak memutuskan vonis di
-      halaman ini &mdash; MobileNetV2 + SVM yang melayani, karena akurasinya
-      lebih tinggi pada data uji yang sama. Untuk menjalankan aplikasi dengan
-      alur SURF + HOG:
-      <span class="mono">ML_WEIGHTS_FILENAME=svm_surf_hog.joblib python manage.py runserver</span>.
-    {% else %}
-      Aplikasi sedang berjalan dengan alur ini: setiap vonis di halaman ini
-      berasal dari vektor SURF + HOG + warna di atas.
-    {% endif %}
-    Grid interpolasi &times; cellsize &times; kernel beserta matriks konfusinya ada
-    di <a href="{% url 'detector:research' %}">Penelitian</a>.
+    Seluruh hasil eksperimen 72 kombinasi (interpolasi &times; cellsize &times;
+    kernel) beserta matriks konfusinya ada di halaman
+    <a href="{% url 'detector:research' %}">Penelitian</a>.
   </p>
 </section>
 

@@ -8,7 +8,7 @@ from PIL import Image
 
 from ml import cam
 from ml import features as feat
-from ml import labels, yolo
+from ml import labels
 
 from .models import Detection
 
@@ -131,25 +131,6 @@ class FeatureContractTests(TestCase):
 
 class DetectorContractTests(TestCase):
     """The detector's post-processing is the seam between model and UI."""
-
-    def test_letterbox_keeps_aspect_and_centres(self):
-        image = Image.new("RGB", (400, 200), (200, 150, 120))
-        tensor, scale, pad_x, pad_y = yolo._letterbox(image, 320)
-
-        self.assertEqual(tensor.shape, (1, 3, 320, 320))
-        # 400x200 fits by width, so the height is padded and the width is not.
-        self.assertAlmostEqual(scale, 0.8, places=6)
-        self.assertEqual(pad_x, 0)
-        self.assertEqual(pad_y, (320 - 160) // 2)
-
-    def test_nms_collapses_overlapping_boxes(self):
-        boxes = np.array([[0, 0, 10, 10], [1, 1, 11, 11], [50, 50, 60, 60]],
-                         dtype=float)
-        scores = np.array([0.9, 0.8, 0.7])
-
-        keep = yolo._nms(boxes, scores, iou_threshold=0.45)
-        # The duplicate collapses; the disjoint box survives.
-        self.assertEqual(sorted(keep), [0, 2])
 
     def test_legend_counts_and_orders_by_frequency(self):
         detections = [

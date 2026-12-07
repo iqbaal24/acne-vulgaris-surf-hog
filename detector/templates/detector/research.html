@@ -235,134 +235,6 @@
 
 <section class="section">
   <div class="section-head">
-    <h2>Model yang dipakai aplikasi: MobileNetV2 + SVM</h2>
-    <span class="hint">akurasi tertinggi</span>
-  </div>
-  {% if cnn %}
-    <p class="lede" style="margin-bottom: 20px;">
-      Embedding MobileNetV2 (1.280 dimensi, bobot ImageNet, dijalankan lewat
-      ONNX Runtime di CPU) digabung dengan SVM. Model inilah yang melayani
-      prediksi di aplikasi, karena akurasinya paling tinggi pada dataset ini.
-    </p>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr><th>Konfigurasi</th><th class="num">Latih</th><th class="num">Uji 3 kelas</th><th class="num">Uji biner</th></tr>
-        </thead>
-        <tbody>
-          {% for name, row in cnn.configs.items %}
-            <tr {% if name == cnn.best.name %}class="is-best"{% endif %}>
-              <td>{{ name }}</td>
-              <td class="num">{{ row.train_accuracy|floatformat:2 }}%</td>
-              <td class="num">{{ row.test_accuracy|floatformat:2 }}%</td>
-              <td class="num">{{ row.binary_accuracy|floatformat:2 }}%</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-
-    <h3 style="margin: 32px 0 12px;">Confusion matrix MobileNetV2 (uji)</h3>
-    <div class="table-wrap">
-      <table class="matrix">
-        <thead>
-          <tr>
-            <th></th>
-            {% for name in class_headers %}<th>{{ name }}</th>{% endfor %}
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in cnn_matrix %}
-            <tr>
-              <th>{{ row.name }}</th>
-              {% for cell in row.cells %}
-                <td class="{% if cell.is_diagonal %}hit{% elif cell.value == 0 %}miss{% endif %}">{{ cell.value }}</td>
-              {% endfor %}
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    <p class="small muted" style="margin-top: 12px;">
-      Dengan embedding pra-latih dan data latih yang memakai seluruh varian
-      augmentasi, akurasi tiga kelas mencapai
-      {{ cnn.best.test_accuracy|floatformat:2 }}% dan deteksi jerawat/tidak
-      {{ cnn.best.binary_accuracy|floatformat:2 }}%. Ini angka yang dipakai
-      aplikasi.
-    </p>
-  {% else %}
-    <p class="muted">
-      Jalankan <span class="mono">python ml_training/train_cnn.py</span> untuk
-      menghasilkan pembanding ini.
-    </p>
-  {% endif %}
-</section>
-
-<section class="section">
-  <div class="section-head">
-    <h2>Detektor lesi: YOLOv8n</h2>
-    <span class="hint">kotak + jenis per lesi</span>
-  </div>
-  {% if yolo %}
-    <p class="lede" style="margin-bottom: 20px;">
-      Klasifier di atas menjawab pertanyaan untuk <em>seluruh citra</em>. Detektor
-      menjawab pertanyaan yang berbeda untuk <em>tiap lesi</em>: di mana kotaknya,
-      dan jenis apa. Model dilatih pada anotasi tingkat lesi, bukan pada label per
-      foto, sehingga penamaan jenisnya berdiri di atas piksel lesi itu sendiri.
-    </p>
-    <dl class="metrics">
-      <div>
-        <dt>mAP@50</dt>
-        <dd>{{ yolo.map50|floatformat:4 }}</dd>
-      </div>
-      <div>
-        <dt>mAP@50&ndash;95</dt>
-        <dd>{{ yolo.map50_95|floatformat:4 }}</dd>
-      </div>
-      <div>
-        <dt>Precision</dt>
-        <dd>{{ yolo.precision|floatformat:4 }}</dd>
-      </div>
-      <div>
-        <dt>Recall</dt>
-        <dd>{{ yolo.recall|floatformat:4 }}</dd>
-      </div>
-      <div>
-        <dt>Resolusi latih</dt>
-        <dd>{{ yolo.imgsz }} <small>px</small></dd>
-      </div>
-      <div>
-        <dt>Split evaluasi</dt>
-        <dd><span class="small">{{ yolo.split }}</span></dd>
-      </div>
-    </dl>
-
-    <div class="table-wrap" style="margin-top: 24px;">
-      <table>
-        <thead>
-          <tr><th>Jenis lesi</th><th class="num">mAP@50&ndash;95</th></tr>
-        </thead>
-        <tbody>
-          {% for row in yolo.per_class %}
-            <tr>
-              <td>{{ row.name }}</td>
-              <td class="num">{{ row.map50_95|floatformat:4 }}</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  {% else %}
-    <p class="muted">
-      Jalankan <span class="mono">python ml_training/train_yolo.py</span> lalu
-      <span class="mono">python ml_training/export_detector.py</span> untuk
-      menghasilkan angka detektor.
-    </p>
-  {% endif %}
-</section>
-
-<section class="section">
-  <div class="section-head">
     <h2>Catatan atas hasil</h2>
   </div>
   <p>
@@ -374,10 +246,9 @@
   </p>
   <p>
     <strong>Batas yang terukur.</strong> Kalau papula dan pustula digabung
-    menjadi satu kelas, akurasi data uji menjadi <strong>86,89%</strong> dengan
-    model SURF+HOG+warna, atau <strong>98,36%</strong> dengan model yang dipakai
-    aplikasi (MobileNetV2 + SVM). Seluruh kesalahan tiga kelas terkonsentrasi
-    pada pertukaran papula &harr; pustula.
+    menjadi satu kelas (biner: jerawat vs kulit normal), akurasi data uji
+    mencapai <strong>86,89%</strong> dengan model SURF+HOG+warna. Seluruh
+    kesalahan tiga kelas terkonsentrasi pada pertukaran papula &harr; pustula.
   </p>
   <p>
     <strong>Kenapa tiga kelas masih di bawah 100%.</strong> Setelah dataset
