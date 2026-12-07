@@ -141,6 +141,46 @@ def _name_type_from_counts(counts: list[dict]) -> str | None:
     return counts[0]["label"] if counts else None
 
 
+def _decide(proba_map: dict, binary_label: str, binary_confidence: float,
+            counts: list[dict], mode: str) -> tuple[str, float, bool]:
+    """Turn the SVM output into the label the UI shows.
+
+    Returns (label, confidence, undetermined). The binary decision gates
+    everything: it is the reliable one, and the three-class output only decides
+    whether a type can be named.
+
+    "Undetermined" is reserved for the three-class mode's acne branch. A
+    normal-skin verdict at 55% is still a normal verdict, and the binary mode
+    promises a straight acne / not-acne answer, so neither may be relabelled:
+    doing so printed a verdict that contradicted its own confidence bar.
+    """
+    if binary_label == "non-acne":
+        return "non-acne", binary_confidence, False
+    if mode == "binary":
+        return "acne", binary_confidence, False
+    if binary_confidence < UNDETERMINED_MARGIN:
+        return "undetermined", binary_confidence, True
+
+    # Acne is confirmed. Name a type only on per-lesion evidence: the type
+    # comes from the boxes, because each box was classified on its own pixels.
+    # With a detector installed and zero boxes, the only remaining basis would
+    # be the whole-image classifier — the same model that cannot separate
+    # papule from pustule (F1 0.67 on 8+9 test photos). Naming a type there
+    # would print "Pustula 100%" over a photo with no marked lesion, which is
+    # exactly the overclaim this project avoids.
+    named = _name_type_from_counts(counts)
+    if named is not None and named != "acne":
+        return named, binary_confidence, False
+
+    papule = proba_map.get("papule", 0.0)
+    pustule = proba_map.get("pustule", 0.0)
+    total = papule + pustule
+    share = papule / total if total > 0 else 0.5
+    if max(share, 1.0 - share) >= TYPE_MARGIN:
+        return ("papule" if share > 0.5 else "pustule"), max(share, 1.0 - share), False
+    return "acne", binary_confidence, False
+
+
 def predict(image_path: str | Path, mode: str = "three") -> Prediction:
     """Classify one image.
 
@@ -183,51 +223,10 @@ def predict(image_path: str | Path, mode: str = "three") -> Prediction:
         bundle["classes"][cls]: float(p) for cls, p in zip(classes, probabilities)
     }
 
-    classes = [int(c) for c in bundle["model"].classes_]
-    index = int(np.argmax(probabilities))
-    top_label = bundle["classes"][classes[index]]
-    top_confidence = float(probabilities[index])
-
-    label = top_label
-    confidence = top_confidence
-    undetermined = False
     binary_label, binary_confidence = _binary_from(bundle, proba_map)
-
-    # The binary decision gates everything: it is the reliable one. The
-    # three-class output only decides whether a type can be named.
-    if binary_confidence < UNDETERMINED_MARGIN:
-        label = "undetermined"
-        confidence = binary_confidence
-        undetermined = True
-    elif binary_label == "non-acne":
-        label = "non-acne"
-        confidence = binary_confidence
-    elif mode == "binary":
-        label = "acne"
-        confidence = binary_confidence
-    else:
-        # Acne is confirmed. Name a type only on per-lesion evidence: the type
-        # comes from the boxes, because each box was classified on its own
-        # pixels. With a trained detector installed and zero boxes, the only
-        # remaining basis would be the whole-image classifier — the same model
-        # that cannot separate papule from pustule (F1 0.67 on 8+9 test photos).
-        # Naming a type there would print "Pustula 100%" over a photo with no
-        # marked lesion, which is exactly the overclaim this project avoids.
-        named = _name_type_from_counts(counts)
-        if named is not None and named != "acne":
-            label = named
-            confidence = binary_confidence
-        else:
-            papule = proba_map.get("papule", 0.0)
-            pustule = proba_map.get("pustule", 0.0)
-            total = papule + pustule
-            share = papule / total if total > 0 else 0.5
-            if max(share, 1.0 - share) >= TYPE_MARGIN:
-                label = "papule" if share > 0.5 else "pustule"
-                confidence = max(share, 1.0 - share)
-            else:
-                label = "acne"
-                confidence = binary_confidence
+    label, confidence, undetermined = _decide(
+        proba_map, binary_label, binary_confidence, counts, mode
+    )
 
     # Map the ROI from the working canvas back to the upload.
     roi = None

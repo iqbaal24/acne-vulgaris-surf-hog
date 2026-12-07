@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Beranda — AcneVision{% endblock %}
+{% block main_class %}has-hero{% endblock %}
+
+{% block hero %}
+<section class="hero" aria-label="Pengenalan AcneVision">
+  <video class="hero-video" id="hero-video" autoplay muted loop playsinline preload="metadata"
+         poster="{% static 'img/logo-full.png' %}">
+    <source src="{% static 'video/hero-about.mp4' %}" type="video/mp4">
+  </video>
+  <div class="hero-overlay" aria-hidden="true"></div>
+  <div class="hero-grid" aria-hidden="true"></div>
+  <div class="hero-scanline" aria-hidden="true"></div>
+
+  <div class="shell hero-content">
+    <div class="hero-logo" data-reveal>
+      <img src="{% static 'img/logo-mark.png' %}?v=2" alt="Logo AcneVision">
+    </div>
+    <span class="eyebrow" data-reveal>Pengolahan Citra &amp; Visi Komputer</span>
+    <h1 data-reveal>Skrining Dini <span>Acne Vulgaris</span> Berbasis Visi Klasik</h1>
+    <p class="hero-lede" data-reveal>
+      AcneVision menggabungkan ekstraksi fitur <strong>SURF</strong>, deskriptor tekstur
+      <strong>HOG</strong>, statistik warna ROI, dan klasifikasi <strong>SVM</strong> untuk
+      membedakan kulit normal, papula, dan pustula secara transparan dan ringan di CPU.
+    </p>
+
+    <div class="hero-classes" data-reveal role="group" aria-label="Kelas yang diklasifikasikan">
+      <span class="hero-classes-label">Kelas klasifikasi</span>
+      <span class="hero-class"><i class="hero-dot hero-dot--normal" aria-hidden="true"></i>Kulit normal</span>
+      <span class="hero-class"><i class="hero-dot hero-dot--papule" aria-hidden="true"></i>Papula</span>
+      <span class="hero-class"><i class="hero-dot hero-dot--pustule" aria-hidden="true"></i>Pustula</span>
+    </div>
+
+    <div class="hero-actions" data-reveal>
+      <a class="btn btn-neon" href="{% url 'detector:index' %}">Mulai Deteksi Sekarang</a>
+      <a class="btn btn-ghost-dark" href="{% url 'detector:about' %}">Tentang Aplikasi</a>
+    </div>
+
+    <dl class="hero-stats" data-reveal-group>
+      <div>
+        <dt>Akurasi Uji 3 Kelas</dt>
+        <dd>
+          <span data-count="{{ surf_best.test_accuracy|default:80.33 }}" data-decimals="2">80,33</span><small>%</small>
+        </dd>
+      </div>
+      <div>
+        <dt>5-Fold Cross Validation</dt>
+        <dd>
+          <span data-count="{{ surf_best.cv_mean|default:88.06 }}" data-decimals="2">88,06</span><small>%</small>
+        </dd>
+      </div>
+      <div>
+        <dt>Kombinasi Grid</dt>
+        <dd>
+          <span data-count="72" data-decimals="0">72</span><small> uji</small>
+        </dd>
+      </div>
+      <div>
+        <dt>Dimensi Fitur</dt>
+        <dd>
+          <span data-count="{{ surf_best.features|default:1838 }}" data-decimals="0">1.838</span>
+        </dd>
+      </div>
+    </dl>
+
+    <ol class="hero-flow" data-reveal-group aria-label="Tiga langkah penggunaan">
+      <li>
+        <span class="hero-flow-num">1</span>
+        <span class="hero-flow-body">
+          <strong>Unggah atau kamera</strong>
+          <small>JPG, PNG, atau WEBP maksimal 5 MB, atau ambil langsung lewat kamera.</small>
+        </span>
+      </li>
+      <li>
+        <span class="hero-flow-num">2</span>
+        <span class="hero-flow-body">
+          <strong>Potong area kulit</strong>
+          <small>Crop area lesi agar keypoint SURF dan ROI fokus pada jerawat.</small>
+        </span>
+      </li>
+      <li>
+        <span class="hero-flow-num">3</span>
+        <span class="hero-flow-body">
+          <strong>Hasil &amp; penanda lesi</strong>
+          <small>Keputusan, probabilitas kelas, dan kotak area dalam milidetik.</small>
+        </span>
+      </li>
+    </ol>
+  </div>
+
+  <button type="button" class="btn btn-ghost-dark btn-sm hero-sound" id="hero-video-toggle" aria-pressed="true">
+    Jeda video
+  </button>
+</section>
+{% endblock %}
+
+{% block content %}
+<section class="section">
+  <div class="section-head" data-reveal>
+    <h2>Alur Pemrosesan Citra (PCVK)</h2>
+    <span class="hint">SURF + HOG + warna + SVM</span>
+  </div>
+  <div class="pipeline-grid" data-reveal-group>
+    <div class="step-card">
+      <span class="step-num">1</span>
+      <h3>Praproses &amp; Keypoint SURF</h3>
+      <p>
+        Citra dikonversi ke grayscale 256&times;256 piksel. Detektor Fast Hessian mencari keypoint
+        (<span class="mono">det(H) &ge; 1000</span>) untuk mengekstrak 64 fitur lokal dan menentukan pusat kotak ROI.
+      </p>
+    </div>
+    <div class="step-card">
+      <span class="step-num">2</span>
+      <h3>Deskriptor HOG &amp; Warna ROI</h3>
+      <p>
+        Kotak ROI dinormalisasi ke 64&times;64 piksel untuk menghitung distribusi gradien tepi (HOG, 9 bin orientasi)
+        serta 10 fitur statistik warna guna membedakan papula dan pustula.
+      </p>
+    </div>
+    <div class="step-card">
+      <span class="step-num">3</span>
+      <h3>Klasifikasi SVM &amp; Penanda Lesi</h3>
+      <p>
+        Vektor gabungan (1.838 dimensi) dinormalisasi dan diklasifikasikan oleh SVM ke tiga kelas, disertai deteksi
+        bercak kemerahan pada ruang warna CIELAB.
+      </p>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head" data-reveal>
+    <h2>Tiga Kelas Klasifikasi</h2>
+    <span class="hint">sesuai dataset &amp; jurnal acuan</span>
+  </div>
+  <div class="class-grid" data-reveal-group>
+    <div class="card card-pad lift class-card normal">
+      <span class="tag clear" style="margin-bottom: 10px;">Kelas 0</span>
+      <h3 style="margin-bottom: 6px;">Kulit Normal</h3>
+      <p class="small muted">
+        Permukaan kulit tanpa lesi inflamasi. Menjadi pembanding negatif agar sistem tidak
+        melabeli kulit sehat sebagai jerawat.
+      </p>
+    </div>
+    <div class="card card-pad lift class-card papule">
+      <span class="tag acne" style="margin-bottom: 10px;">Kelas 1</span>
+      <h3 style="margin-bottom: 6px;">Papula</h3>
+      <p class="small muted">
+        Benjolan inflamasi padat berukuran kecil dan kemerahan, tanpa puncak nanah.
+      </p>
+    </div>
+    <div class="card card-pad lift class-card pustule">
+      <span class="tag" style="color:#92400e;background:#fef3c7;border-color:#fde68a;margin-bottom: 10px;">Kelas 2</span>
+      <h3 style="margin-bottom: 6px;">Pustula</h3>
+      <p class="small muted">
+        Lesi inflamasi kemerahan dengan pusat putih atau kekuningan berisi material purulen (nanah).
+      </p>
+    </div>
+  </div>
+</section>
+
+{% if recent %}
+<section class="section" data-reveal>
+  <div class="section-head">
+    <h2>Deteksi Terakhir</h2>
+    <a class="small" href="{% url 'detector:history' %}">Lihat semua riwayat &rarr;</a>
+  </div>
+  <ul class="log">
+    {% for d in recent %}
+      <li>
+        {% if d.image %}
+          <img src="{{ d.image.url }}" alt="Thumbnail deteksi">
+        {% else %}
+          <span class="thumb-empty" aria-hidden="true"></span>
+        {% endif %}
+        <div class="meta">
+          <div class="log-title-row">
+            <a class="subject" href="{% url 'detector:result' d.pk %}">{{ d.display_label }}</a>
+            {% if d.is_acne %}
+              <span class="tag acne">Jerawat</span>
+            {% else %}
+              <span class="tag clear">Normal</span>
+            {% endif %}
+          </div>
+          <div class="sub">{{ d.confidence_percent }}% keyakinan &middot; {{ d.keypoints_display }} keypoint &middot; {{ d.inference_ms }} ms</div>
+        </div>
+        <div class="stamp">{{ d.created_at|date:"j M, H:i" }}</div>
+        <div class="log-actions">
+          <a class="btn btn-secondary btn-sm" href="{% url 'detector:result' d.pk %}">Lihat</a>
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="cta-band" data-reveal>
+  <div>
+    <span class="eyebrow" style="color: var(--neon);">Siap Menguji Citra?</span>
+    <h2 style="margin-bottom: 4px;">Mulai Skrining Sekarang</h2>
+    <p class="small" style="margin: 0; color: #94a3b8;">
+      Unggah foto atau gunakan kamera langsung, potong area kulit, dan lihat hasil klasifikasi dalam hitungan milidetik.
+    </p>
+  </div>
+  <div class="actions">
+    <a class="btn btn-neon" href="{% url 'detector:index' %}">Buka Halaman Deteksi</a>
+    <a class="btn btn-ghost-dark" href="{% url 'detector:history' %}">Lihat Riwayat ({{ total_scans }})</a>
+  </div>
+</section>
+{% endblock %}

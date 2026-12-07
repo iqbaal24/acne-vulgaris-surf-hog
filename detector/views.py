@@ -1,4 +1,5 @@
 import json
+import logging
 import time
 from pathlib import Path
 
@@ -12,6 +13,22 @@ from ml.inference import model_available, predict
 from .forms import ImageUploadForm
 from .models import Detection
 
+logger = logging.getLogger(__name__)
+
+
+def home(request):
+    """Landing page: what AcneVision does, the pipeline and the classes."""
+    return render(
+        request,
+        "detector/home.html",
+        {
+            "model_ready": model_available(),
+            "surf_best": _load_json("best.json"),
+            "recent": Detection.objects.filter(error="")[:3],
+            "total_scans": Detection.objects.count(),
+        },
+    )
+
 
 def index(request):
     if request.method == "POST":
@@ -22,7 +39,17 @@ def index(request):
             detection.save()
 
             started = time.perf_counter()
-            result = predict(detection.image.path, mode=detection.mode)
+            try:
+                result = predict(detection.image.path, mode=detection.mode)
+            except Exception as exc:  # noqa: BLE001 - never 500 on one bad photo
+                # The upload is already stored, so the row stays; recording the
+                # failure lets the result page say what happened instead of
+                # rendering default field values as if they were a verdict.
+                logger.exception("Inference failed for detection %s", detection.pk)
+                detection.error = f"{type(exc).__name__}: {exc}"[:255]
+                detection.save(update_fields=["error"])
+                return redirect("detector:result", pk=detection.pk)
+
             elapsed_ms = int((time.perf_counter() - started) * 1000)
 
             detection.label = result.label
@@ -54,7 +81,6 @@ def index(request):
             "model_ready": model_available(),
             "weights_filename": settings.ML_WEIGHTS_FILENAME,
             "surf_best": _load_json("best.json"),
-            "recent": Detection.objects.all()[:3],
         },
     )
 
@@ -76,8 +102,9 @@ def result(request, pk):
 
 def history(request):
     detections = Detection.objects.all()[:50]
-    total = Detection.objects.count()
-    acne_count = Detection.objects.filter(binary_label="acne").count()
+    ok = Detection.objects.filter(error="")
+    total = ok.count()
+    acne_count = ok.filter(binary_label="acne").count()
     return render(
         request,
         "detector/history.html",
@@ -86,6 +113,7 @@ def history(request):
             "total": total,
             "acne_count": acne_count,
             "normal_count": total - acne_count,
+            "failed_count": Detection.objects.count() - total,
         },
     )
 
@@ -120,6 +148,21 @@ def _load_json(name: str):
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
+
+
+def about(request):
+    """Product page: what AcneVision does, the method, and the reference journal."""
+    best = _load_json("best.json") or {}
+    grid = _load_json("grid.json") or {}
+    return render(
+        request,
+        "detector/about.html",
+        {
+            "best": best,
+            "configs": len(grid.get("configs", [])) or 72,
+            "total_scans": Detection.objects.count(),
+        },
+    )
 
 
 def research(request):

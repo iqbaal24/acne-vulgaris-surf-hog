@@ -20,38 +20,54 @@
   </div>
 </div>
 
-<dl class="metrics" style="margin-bottom: 28px;">
+<dl class="metrics" style="margin-bottom: 28px;" data-reveal-group>
   <div>
     <dt>Total deteksi</dt>
-    <dd>{{ total }}</dd>
+    <dd><span data-count="{{ total }}" data-decimals="0">{{ total }}</span></dd>
   </div>
   <div>
     <dt>Terindikasi jerawat</dt>
-    <dd>{{ acne_count }}</dd>
+    <dd><span data-count="{{ acne_count }}" data-decimals="0">{{ acne_count }}</span></dd>
   </div>
   <div>
     <dt>Kulit normal</dt>
-    <dd>{{ normal_count }}</dd>
+    <dd><span data-count="{{ normal_count }}" data-decimals="0">{{ normal_count }}</span></dd>
   </div>
+  {% if failed_count %}
+  <div>
+    <dt>Gagal diproses</dt>
+    <dd><span data-count="{{ failed_count }}" data-decimals="0">{{ failed_count }}</span></dd>
+  </div>
+  {% endif %}
 </dl>
 
 {% if detections %}
-  <ul class="log">
+  <ul class="log" data-reveal>
     {% for d in detections %}
       <li>
-        <img src="{{ d.image.url }}" alt="Thumbnail pemindaian">
+        {% if d.image %}
+          <img src="{{ d.image.url }}" alt="Thumbnail pemindaian">
+        {% else %}
+          <span class="thumb-empty" aria-hidden="true"></span>
+        {% endif %}
         <div class="meta">
           <div class="log-title-row">
             <a class="subject" href="{% url 'detector:result' d.pk %}">{{ d.display_label }}</a>
-            {% if d.is_acne %}
+            {% if d.has_error %}
+              <span class="tag neutral">Gagal</span>
+            {% elif d.is_acne %}
               <span class="tag acne">Jerawat</span>
             {% else %}
               <span class="tag clear">Normal</span>
             {% endif %}
           </div>
           <div class="sub">
-            {{ d.confidence_percent }}% keyakinan &middot; {{ d.keypoints_display }} keypoint
-            &middot; {{ d.inference_ms }} ms
+            {% if d.has_error %}
+              Klasifikasi gagal dijalankan pada citra ini
+            {% else %}
+              {{ d.confidence_percent }}% keyakinan &middot; {{ d.keypoints_display }} keypoint
+              &middot; {{ d.inference_ms }} ms
+            {% endif %}
           </div>
         </div>
         <div class="stamp">{{ d.created_at|date:"j M Y" }}<br>{{ d.created_at|date:"H:i" }}</div>

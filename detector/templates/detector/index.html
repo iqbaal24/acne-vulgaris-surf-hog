@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 
+{% block title %}Deteksi — AcneVision{% endblock %}
+
 {% block content %}
 <div class="page-intro">
   <span class="eyebrow">Skrining Citra Kulit &middot; Klasifikasi Tiga Kelas</span>
   <h1>Unggah foto area kulit</h1>
   <p class="lede">
-    Analisis citra kulit menggunakan ekstraksi keypoint <strong>SURF</strong>, tekstur gradien
-    <strong>HOG</strong>, dan klasifikasi <strong>Support Vector Machine (SVM)</strong> untuk
-    mengidentifikasi kulit normal, papula, atau pustula.
+    Pilih gambar dari perangkat atau gunakan kamera langsung, lalu potong (crop) khusus pada area
+    kulit berjerawat sebelum memulai klasifikasi <strong>SURF + HOG + SVM</strong>.
   </p>
 </div>
 
@@ -31,7 +32,7 @@
 {% endif %}
 
 <div class="workspace-grid">
-  <div class="card card-pad">
+  <div class="card card-pad" data-reveal>
     <div class="source-tabs" role="tablist" aria-label="Sumber gambar">
       <button type="button" class="source-tab active" id="tab-upload" role="tab" aria-selected="true">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
@@ -125,8 +126,8 @@
     </form>
   </div>
 
-  <aside class="side-stack">
-    <div class="card card-pad">
+  <aside class="side-stack" data-reveal-group>
+    <div class="card card-pad lift">
       <div class="card-head">
         <h2>Panduan Foto Optimal</h2>
         <span class="hint">akurasi SURF + HOG</span>
@@ -154,7 +155,7 @@
     </div>
 
     {% if surf_best %}
-    <div class="card card-pad">
+    <div class="card card-pad lift">
       <div class="card-head">
         <h2>Ringkasan Model Aktif</h2>
         <a class="small" href="{% url 'detector:research' %}">Detail riset &rarr;</a>
@@ -162,15 +163,15 @@
       <dl class="metrics">
         <div>
           <dt>Akurasi Uji</dt>
-          <dd>{{ surf_best.test_accuracy|floatformat:2 }}<small>%</small></dd>
+          <dd><span data-count="{{ surf_best.test_accuracy }}" data-decimals="2">{{ surf_best.test_accuracy|floatformat:2 }}</span><small>%</small></dd>
         </div>
         <div>
           <dt>5-Fold CV</dt>
-          <dd>{{ surf_best.cv_mean|floatformat:2 }}<small>%</small></dd>
+          <dd><span data-count="{{ surf_best.cv_mean }}" data-decimals="2">{{ surf_best.cv_mean|floatformat:2 }}</span><small>%</small></dd>
         </div>
         <div>
           <dt>Dimensi Fitur</dt>
-          <dd>{{ surf_best.features }}</dd>
+          <dd><span data-count="{{ surf_best.features }}" data-decimals="0">{{ surf_best.features }}</span></dd>
         </div>
         <div>
           <dt>Kernel &amp; Sel</dt>
@@ -181,70 +182,6 @@
     {% endif %}
   </aside>
 </div>
-
-<section class="section">
-  <div class="section-head">
-    <h2>Alur Pemrosesan Citra (PCVK)</h2>
-    <span class="hint">SURF + HOG + warna + SVM</span>
-  </div>
-  <div class="pipeline-grid">
-    <div class="step-card">
-      <span class="step-num">1</span>
-      <h3>Praproses &amp; Keypoint SURF</h3>
-      <p>
-        Citra dikonversi ke grayscale 256&times;256 piksel. Detektor Fast Hessian mencari keypoint
-        (<span class="mono">det(H) &ge; 1000</span>) untuk mengekstrak 64 fitur lokal dan menentukan pusat kotak ROI.
-      </p>
-    </div>
-    <div class="step-card">
-      <span class="step-num">2</span>
-      <h3>Deskriptor HOG &amp; Warna ROI</h3>
-      <p>
-        Kotak ROI dinormalisasi ke 64&times;64 piksel untuk menghitung distribusi gradien tepi (HOG, 9 bin orientasi)
-        serta 10 fitur statistik warna guna membedakan papula dan pustula.
-      </p>
-    </div>
-    <div class="step-card">
-      <span class="step-num">3</span>
-      <h3>Klasifikasi SVM &amp; Penanda Lesi</h3>
-      <p>
-        Vektor gabungan (1.838 dimensi) dinormalisasi dan diklasifikasikan oleh SVM ke tiga kelas, disertai deteksi
-        bercak kemerahan pada ruang warna CIELAB.
-      </p>
-    </div>
-  </div>
-</section>
-
-{% if recent %}
-<section class="section">
-  <div class="section-head">
-    <h2>Deteksi Terakhir</h2>
-    <a class="small" href="{% url 'detector:history' %}">Lihat semua riwayat &rarr;</a>
-  </div>
-  <ul class="log">
-    {% for d in recent %}
-      <li>
-        <img src="{{ d.image.url }}" alt="Thumbnail deteksi">
-        <div class="meta">
-          <div class="log-title-row">
-            <a class="subject" href="{% url 'detector:result' d.pk %}">{{ d.display_label }}</a>
-            {% if d.is_acne %}
-              <span class="tag acne">Jerawat</span>
-            {% else %}
-              <span class="tag clear">Normal</span>
-            {% endif %}
-          </div>
-          <div class="sub">{{ d.confidence_percent }}% keyakinan &middot; {{ d.keypoints_display }} keypoint &middot; {{ d.inference_ms }} ms</div>
-        </div>
-        <div class="stamp">{{ d.created_at|date:"j M, H:i" }}</div>
-        <div class="log-actions">
-          <a class="btn btn-secondary btn-sm" href="{% url 'detector:result' d.pk %}">Lihat</a>
-        </div>
-      </li>
-    {% endfor %}
-  </ul>
-</section>
-{% endif %}
 
 <script>
   (function () {

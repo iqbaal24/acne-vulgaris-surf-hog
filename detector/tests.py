@@ -1,6 +1,10 @@
 import io
+import json
+from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
+from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
@@ -9,6 +13,7 @@ from PIL import Image
 from ml import cam
 from ml import features as feat
 from ml import labels
+from ml.inference import _decide
 
 from .models import Detection
 
@@ -40,10 +45,37 @@ def make_flat_png(size=(320, 320)):
 
 
 class UploadFlowTests(TestCase):
-    def test_index_renders(self):
+    def test_home_renders_hero_and_overview(self):
+        response = self.client.get(reverse("detector:home"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "hero-about.mp4")
+        self.assertContains(response, "Skrining Dini")
+        self.assertContains(response, "Tiga Kelas Klasifikasi")
+        # The upload workspace lives on its own page, not on the landing page.
+        self.assertNotContains(response, "Unggah foto area kulit")
+
+    def test_index_renders_upload_workspace(self):
         response = self.client.get(reverse("detector:index"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Unggah foto area kulit")
+        self.assertNotContains(response, "hero-about.mp4")
+
+    def test_nav_separates_home_and_detection(self):
+        response = self.client.get(reverse("detector:home"))
+        self.assertContains(response, ">Beranda<")
+        self.assertContains(response, ">Deteksi<")
+        self.assertContains(response, 'href="/deteksi/"')
+
+    def test_home_hero_shows_classes_and_flow(self):
+        response = self.client.get(reverse("detector:home"))
+        self.assertContains(response, "Kelas klasifikasi")
+        self.assertContains(response, "Potong area kulit")
+        self.assertContains(response, "Hasil &amp; penanda lesi")
+
+    def test_header_has_no_backend_badge(self):
+        for name in ("home", "index", "history", "research", "about"):
+            response = self.client.get(reverse(f"detector:{name}"))
+            self.assertNotContains(response, "SURF · HOG · SVM")
 
     def test_valid_upload_creates_detection_and_redirects(self):
         response = self.client.post(reverse("detector:index"), {"image": make_image()})
@@ -99,6 +131,20 @@ class UploadFlowTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Hasil penelitian")
         self.assertContains(response, "AcneVision")
+
+    def test_about_page_renders(self):
+        response = self.client.get(reverse("detector:about"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "AcneVision")
+        self.assertContains(response, "Mengenal AcneVision")
+
+    def test_about_page_counts_every_grid_config(self):
+        grid_path = Path(settings.ML_RESULTS_DIR) / "grid.json"
+        if not grid_path.is_file():
+            self.skipTest("grid.json not present in this checkout")
+        expected = len(json.loads(grid_path.read_text(encoding="utf-8"))["configs"])
+        response = self.client.get(reverse("detector:about"))
+        self.assertEqual(response.context["configs"], expected)
 
     def test_delete_detection_removes_item(self):
         self.client.post(reverse("detector:index"), {"image": make_image()})
@@ -185,3 +231,75 @@ class TypeNamingTests(TestCase):
             {"label": "pustule", "confidence": 0.9, "box": [8, 8, 12, 12]},
         ])
         self.assertEqual(_name_type_from_counts(counts), "papule")
+
+
+class DecisionRuleTests(TestCase):
+    """The label the UI prints must never contradict the binary decision."""
+
+    def test_normal_skin_keeps_its_verdict_at_low_confidence(self):
+        # 55% normal used to be relabelled "undetermined", which contradicted
+        # the "Kulit normal 55%" bar on the same page.
+        label, _, undetermined = _decide(
+            {"non-acne": 0.55, "papule": 0.30, "pustule": 0.15},
+            "non-acne", 0.55, [], "three",
+        )
+        self.assertEqual(label, "non-acne")
+        self.assertFalse(undetermined)
+
+    def test_binary_mode_never_reports_undetermined(self):
+        label, _, undetermined = _decide(
+            {"non-acne": 0.45, "papule": 0.35, "pustule": 0.20},
+            "acne", 0.55, [], "binary",
+        )
+        self.assertEqual(label, "acne")
+        self.assertFalse(undetermined)
+
+    def test_borderline_acne_is_undetermined_in_three_class_mode(self):
+        label, _, undetermined = _decide(
+            {"non-acne": 0.45, "papule": 0.35, "pustule": 0.20},
+            "acne", 0.55, [], "three",
+        )
+        self.assertEqual(label, "undetermined")
+        self.assertTrue(undetermined)
+
+    def test_confident_acne_takes_its_type_from_the_boxes(self):
+        counts = cam.legend_entries([
+            {"label": "pustule", "confidence": 0.8, "box": [0, 0, 4, 4]},
+        ])
+        label, _, undetermined = _decide(
+            {"non-acne": 0.10, "papule": 0.30, "pustule": 0.60},
+            "acne", 0.90, counts, "three",
+        )
+        self.assertEqual(label, "pustule")
+        self.assertFalse(undetermined)
+
+
+class InferenceFailureTests(TestCase):
+    """A crash in the pipeline must be recorded, not turned into a fake verdict."""
+
+    def test_failure_is_stored_and_explained_on_the_result_page(self):
+        with self.assertLogs("detector.views", level="ERROR"):
+            with patch("detector.views.predict", side_effect=RuntimeError("boom")):
+                response = self.client.post(
+                    reverse("detector:index"), {"image": make_image()}
+                )
+        self.assertEqual(response.status_code, 302)
+
+        detection = Detection.objects.get()
+        self.assertTrue(detection.has_error)
+        self.assertIn("boom", detection.error)
+
+        page = self.client.get(reverse("detector:result", args=[detection.pk]))
+        self.assertContains(page, "Klasifikasi gagal")
+        self.assertNotContains(page, "Keputusan utama")
+
+    def test_failed_scan_is_tagged_in_history(self):
+        with self.assertLogs("detector.views", level="ERROR"):
+            with patch("detector.views.predict", side_effect=RuntimeError("boom")):
+                self.client.post(reverse("detector:index"), {"image": make_image()})
+
+        response = self.client.get(reverse("detector:history"))
+        self.assertContains(response, "Gagal")
+        # Failed scans are not counted as a normal-skin verdict.
+        self.assertEqual(response.context["total"], 0)
+        self.assertEqual(response.context["failed_count"], 1)

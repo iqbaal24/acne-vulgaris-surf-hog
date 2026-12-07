@@ -17,9 +17,18 @@
   </div>
 </div>
 
+{% if detection.error %}
+  <div class="notice">
+    <strong>Klasifikasi gagal</strong>
+    Foto tersimpan, tetapi pipeline SURF + HOG + SVM gagal dijalankan pada citra ini
+    (<span class="mono">{{ detection.error }}</span>). Coba unggah ulang atau gunakan foto lain.
+  </div>
+{% endif %}
+
+{% if not detection.error %}
 <div class="result-grid">
   <!-- Kolom Kiri: Visualisasi Citra & Penanda -->
-  <div class="result-visual-col">
+  <div class="result-visual-col" data-reveal-group>
     <div class="card card-pad">
       <div class="card-head">
         <h2>Visualisasi Citra</h2>
@@ -35,9 +44,13 @@
         <div class="figure-frame">
           {% if detection.result_image %}
             <img id="img-marked" src="{{ detection.result_image.url }}" alt="Foto dengan kotak penanda lesi">
-            <img id="img-orig" src="{{ detection.image.url }}" alt="Foto asli yang diunggah" hidden>
-          {% else %}
+            {% if detection.image %}
+              <img id="img-orig" src="{{ detection.image.url }}" alt="Foto asli yang diunggah" hidden>
+            {% endif %}
+          {% elif detection.image %}
             <img src="{{ detection.image.url }}" alt="Foto yang diunggah">
+          {% else %}
+            <p class="muted small">Berkas foto sudah tidak tersedia di penyimpanan.</p>
           {% endif %}
         </div>
 
@@ -66,33 +79,42 @@
     <div class="card card-pad">
       <div class="card-head">
         <h2>Legenda Warna Penanda</h2>
+        <span class="hint">
+          {% if detection.lesion_total %}{{ detection.lesion_total }} area ditandai
+          {% else %}tidak ada penanda{% endif %}
+        </span>
       </div>
       <ul class="legend-list">
-        <li>
-          <span class="legend-dot" style="background: #b23a2c"></span>
-          <span class="legend-name">Jerawat / Papula</span>
-          <span class="legend-note">area inflamasi kemerahan</span>
-        </li>
-        <li>
-          <span class="legend-dot" style="background: #bf9126"></span>
-          <span class="legend-name">Pustula</span>
-          <span class="legend-note">inflamasi dengan inti purulen</span>
-        </li>
-        <li>
-          <span class="legend-dot legend-dot--empty"></span>
-          <span class="legend-name">Kulit Normal</span>
-          <span class="legend-note">tanpa kotak penanda</span>
-        </li>
+        {% for row in detection.lesion_counts %}
+          <li>
+            <span class="legend-dot" style="background: {{ row.color }}"></span>
+            <span class="legend-name">{{ row.name }}</span>
+            <span class="legend-note">{{ row.count }} area</span>
+          </li>
+        {% empty %}
+          <li>
+            <span class="legend-dot legend-dot--empty"></span>
+            <span class="legend-name">Kulit Normal</span>
+            <span class="legend-note">tanpa kotak penanda</span>
+          </li>
+        {% endfor %}
       </ul>
+      <p class="small muted" style="margin-top: 12px;">
+        Warna mengikuti jenis setiap kotak dari detektor bercak kemerahan
+        (CIELAB + LoG). Penanda ini menunjukkan bercak merah pada kulit, bukan
+        diagnosis dokter.
+      </p>
     </div>
   </div>
 
   <!-- Kolom Kanan: Diagnosis, Probabilitas, Metrik SURF+HOG, Saran -->
-  <div class="result-detail-col">
+  <div class="result-detail-col" data-reveal-group>
     <div class="card card-pad">
       <div class="verdict-header">
         <span class="eyebrow" style="margin:0;">Hasil klasifikasi</span>
-        {% if detection.is_acne %}
+        {% if detection.label == "undetermined" %}
+          <span class="tag neutral">Belum dapat dipastikan</span>
+        {% elif detection.is_acne %}
           <span class="tag acne">Jerawat terdeteksi</span>
         {% else %}
           <span class="tag clear">Tidak berjerawat</span>
@@ -124,6 +146,12 @@
           <span class="value">{{ detection.binary_confidence_percent }}%</span>
         </li>
       </ul>
+      {% if detection.label == "undetermined" %}
+        <p class="small muted" style="margin-top: 12px;">
+          Skor jerawat / tidak berada di dekat ambang keputusan, sehingga sistem
+          tidak memaksakan salah satu kelas pada hasil ini.
+        </p>
+      {% endif %}
     </div>
 
     <div class="card card-pad">
@@ -220,5 +248,6 @@
     });
   })();
 </script>
+{% endif %}
 {% endif %}
 {% endblock %}

@@ -6,10 +6,11 @@ match ml_training/prepare_dataset.py.
 
 CLASSES = ["non-acne", "papule", "pustule"]
 
-# Lesion types the detector can name, in the order the YOLO head emits them
-# (ml_training/data/acne04.yaml). Separate from CLASSES: that list is the
-# whole-image classifier's vocabulary and its index order is baked into the
-# saved SVM bundle, so it must not grow.
+# Lesion types the pipeline can name, kept separate from CLASSES: that list is
+# the whole-image classifier's vocabulary and its index order is baked into the
+# saved SVM bundle, so it must not grow. The heuristic detector in ml/lesions.py
+# currently emits only the generic "acne" box label; these names exist so a
+# finer-grained detector can label its boxes without touching the classifier.
 LESION_TYPES = ["nodule", "papule", "pustule", "comedone"]
 
 DISPLAY_NAMES = {

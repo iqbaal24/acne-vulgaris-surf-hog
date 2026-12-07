@@ -26,16 +26,21 @@ citra RGB (unggah berkas / kamera langsung + crop area kulit)
 
 ## Fitur Aplikasi Web
 
-1. **Deteksi (`/`):**
+1. **Beranda (`/`):**
+   - Hero video dengan ringkasan metode, chip tiga kelas, statistik model, dan alur penggunaan tiga langkah.
+   - Ringkasan alur pemrosesan citra (SURF → HOG + warna → SVM), penjelasan tiga kelas, deteksi terakhir, dan ajakan mulai skrining.
+2. **Deteksi (`/deteksi/`):**
    - Dual input: **Unggah Berkas** (*drag & drop* JPG/PNG/WEBP, maks 5 MB) dan **Kamera Langsung** (WebRTC).
    - **Preview & Crop Interaktif:** Potong langsung area kulit/jerawat di browser sebelum dikirim ke model (mengurangi gangguan fitur tepi seperti hidung, bibir, rambut, atau teks).
    - Pilihan mode klasifikasi **3 kelas** (*normal / papula / pustula*) atau **2 kelas** (*jerawat / tidak*).
-2. **Hasil (`/detections/<id>/`):**
+3. **Hasil (`/detections/<id>/`):**
    - Tampilan 2 kolom dengan *toggle* **Penanda Lesi / Foto Asli**, keputusan utama (biner), rincian probabilitas kelas, statistik keypoint SURF & waktu inferensi, tindak lanjut, serta tombol hapus.
-3. **Riwayat (`/riwayat/`):**
+4. **Riwayat (`/riwayat/`):**
    - Daftar 50 pemindaian terakhir beserta ringkasan statistik, tombol lihat detail, hapus per item, dan hapus semua.
-4. **Penelitian (`/penelitian/`):**
+5. **Penelitian (`/penelitian/`):**
    - Menampilkan statistik dataset, tabel evaluasi 72 kombinasi parameter (`grid.json`), metrik model terbaik (`best.json`), *confusion matrix*, dan uji *similarity* CLAHE (`similarity.json`).
+6. **Tentang (`/tentang/`):**
+   - Latar belakang, cara kerja pipeline klasik, penjelasan tiga kelas, dan rujukan jurnal.
 
 ---
 
@@ -131,7 +136,7 @@ Karena dataset Kaggle berisi puluhan varian augmentasi per foto asli, `prepare_d
 .venv\Scripts\python.exe manage.py test
 ```
 
-Tujuh belas unit test memverifikasi alur unggah, validasi berkas, halaman hasil, riwayat (termasuk hapus item & hapus semua), halaman penelitian, kontrak ekstraksi fitur SURF/HOG, dan aturan penamaan kelas.
+Dua puluh lima unit test memverifikasi alur unggah, validasi berkas, halaman hasil, riwayat (termasuk hapus item & hapus semua), halaman penelitian, halaman tentang, kontrak ekstraksi fitur SURF/HOG, aturan penamaan kelas, dan penanganan kegagalan inferensi.
 
 ---
 

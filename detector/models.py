@@ -36,17 +36,26 @@ class Detection(models.Model):
 
     # One box per detected lesion, in upload pixels: {label, confidence, box}.
     lesions = models.JSONField(default=list, blank=True)
-    # Which model drew the boxes: "yolo" (trained detector) or "heuristic".
+    # Which detector drew the boxes. Only "heuristic" is produced today; the
+    # field stays so a trained detector can be plugged in without a migration.
     detector = models.CharField(max_length=12, default="none")
 
     inference_ms = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    # Set when the inference pipeline raised. The row is kept so the result page
+    # can explain what happened instead of showing default values as a verdict.
+    error = models.CharField(max_length=255, blank=True, default="")
 
     class Meta:
         ordering = ["-created_at"]
 
     def __str__(self):
         return f"Detection #{self.pk} - {self.display_label}"
+
+    @property
+    def has_error(self):
+        return bool(self.error)
 
     @property
     def display_label(self):
@@ -106,9 +115,8 @@ class Detection(models.Model):
 
     @property
     def boxes_drawn_by(self):
-        """Human-readable name of the model that produced the boxes."""
+        """Human-readable name of the detector that produced the boxes."""
         return {
-            "yolo": "detektor YOLO terlatih",
             "heuristic": "detektor bercak heuristik",
         }.get(self.detector, "tidak ada")
 

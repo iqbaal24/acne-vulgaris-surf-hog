@@ -5,42 +5,42 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}AcneVision — Sistem Deteksi Acne Vulgaris{% endblock %}</title>
   <meta name="description" content="AcneVision: Sistem deteksi dini acne vulgaris menggunakan ekstraksi fitur SURF + HOG + warna dan klasifikasi SVM untuk kulit normal, papula, dan pustula.">
+  <link rel="icon" type="image/png" href="{% static 'img/favicon.png' %}?v=2">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'css/app.css' %}?v=2">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}?v=6">
 </head>
 <body>
 <header class="site-head">
   <div class="shell">
-    <a class="brand" href="{% url 'detector:index' %}">
-      <span class="brand-mark" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="11" cy="11" r="7"></circle>
-          <path d="M21 21l-4.35-4.35"></path>
-          <circle cx="11" cy="11" r="2.5"></circle>
-        </svg>
+    <a class="brand" href="{% url 'detector:home' %}">
+      <span class="brand-mark">
+        <img src="{% static 'img/logo-mark.png' %}?v=2" alt="Logo AcneVision" width="40" height="40">
       </span>
       <span class="brand-text">
-        <span class="brand-title-row">
-          <strong>AcneVision</strong>
-          <span class="brand-badge">{{ backend_name }}</span>
-        </span>
+        <strong>AcneVision</strong>
         <span class="brand-sub">Sistem Deteksi Acne Vulgaris</span>
       </span>
     </a>
     <nav class="nav" aria-label="Navigasi utama">
+      <a href="{% url 'detector:home' %}"
+         class="{% if request.resolver_match.url_name == 'home' %}active{% endif %}">Beranda</a>
       <a href="{% url 'detector:index' %}"
          class="{% if request.resolver_match.url_name == 'index' or request.resolver_match.url_name == 'result' %}active{% endif %}">Deteksi</a>
       <a href="{% url 'detector:history' %}"
          class="{% if request.resolver_match.url_name == 'history' %}active{% endif %}">Riwayat</a>
       <a href="{% url 'detector:research' %}"
          class="{% if request.resolver_match.url_name == 'research' %}active{% endif %}">Penelitian</a>
+      <a href="{% url 'detector:about' %}"
+         class="{% if request.resolver_match.url_name == 'about' %}active{% endif %}">Tentang</a>
     </nav>
   </div>
 </header>
 
-<main>
+{% block hero %}{% endblock %}
+
+<main class="{% block main_class %}{% endblock %}">
   <div class="shell">
     {% block content %}{% endblock %}
   </div>
@@ -48,9 +48,14 @@
 
 <footer class="footer">
   <div class="shell footer-inner">
-    <span><strong>AcneVision</strong> &middot; Sistem Skrining Dini Acne Vulgaris</span>
-    <span>Pengolahan Citra &amp; Visi Komputer (SURF + HOG + SVM)</span>
+    <span class="footer-brand">
+      <img src="{% static 'img/logo-mark.png' %}?v=2" alt="" width="28" height="28">
+      <span><strong>AcneVision</strong> &middot; Sistem Skrining Dini Acne Vulgaris</span>
+    </span>
+    <span>Pengolahan Citra &amp; Visi Komputer &middot; SURF + HOG + SVM</span>
   </div>
 </footer>
+
+<script src="{% static 'js/app.js' %}?v=1" defer></script>
 </body>
 </html>

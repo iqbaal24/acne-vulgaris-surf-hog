@@ -1,17 +1,16 @@
-"""Class activation mapping for the CNN backbone.
+"""Drawing layer for the classical SURF + HOG + SVM pipeline.
 
-The three-class SVM answers a whole-image question and never localises anything.
-This module answers a narrower, defensible question: given the model's decision,
-which regions of the image pushed it that way?
+The classifier answers a whole-image question and never localises anything, so
+the boxes come from the separate CIELAB redness-blob detector in ml/lesions.py.
+This module only turns that detector's output into pixels and legend rows:
 
-    CAM(x, y, c) = sum_k  w[k, c] * F[k, x, y]
+    detections [{label, confidence, box}]
+      -> one rectangle per detection, coloured by its type
+      -> per-type totals for the UI legend
+      -> the annotated JPEG (boxes plus a verdict chip)
 
-F is the last convolutional feature map (1280 x 7 x 7) and w the linear SVM
-weights for class c. The result is a coarse heat map; peaks are refined with a
-fine-grained redness blob detector so the marker is not a 32-pixel grid cell.
-
-What the circles mean, precisely: *areas the model used as evidence*, not
-"lesions a dermatologist confirmed". The UI says so.
+What the boxes mean, precisely: *red compact spots on skin*, not "lesions a
+dermatologist confirmed". The UI says so.
 """
 
 from __future__ import annotations
@@ -19,10 +18,7 @@ from __future__ import annotations
 import io
 from pathlib import Path
 
-import joblib
-import numpy as np
 from PIL import Image, ImageDraw
-from scipy import ndimage as ndi
 
 # Colour per predicted class, chosen so they are distinguishable at a glance and
 # each carries meaning: papule is solid inflammation (brick red), pustule has a
@@ -49,11 +45,8 @@ MARKER_LABELS = {
 }
 
 
-# Peaks closer than this fraction of the image to a border are discarded: the
-# feature map saturates there and the marker would sit on the crop edge.
-BORDER_MARGIN = 0.10
-
-# Canvas size the activation map is upsampled onto.
+# Canvas size the detector works on. ml/lesions.py scales its regions from this
+# canvas to the upload, so the two must agree.
 DETECT_SIZE = 512
 
 
@@ -63,55 +56,6 @@ def marker_color(label: str) -> tuple[int, int, int]:
 
 def marker_label(label: str) -> str:
     return MARKER_LABELS.get(label, label)
-
-
-def _smooth_cam(cam: np.ndarray, size: int) -> np.ndarray:
-    """Upsample the coarse map to `size` and blur it into smooth regions."""
-    small = (cam * 255).astype(np.uint8)
-    big = np.asarray(
-        Image.fromarray(small).resize((size, size), Image.BICUBIC), dtype=np.float64
-    ) / 255.0
-    return ndi.gaussian_filter(big, sigma=size * 0.028)
-
-
-def find_regions(cam: np.ndarray, size: int, threshold: float = 0.55,
-                 max_regions: int = 4) -> list[dict]:
-    """Peaks of the smoothed CAM, in pixel coordinates of a `size` canvas.
-
-    Peaks near the border are clamped inward rather than discarded: the feature
-    map saturates at the edges, so the strongest evidence frequently sits there
-    and dropping it left detected acne with no marker at all.
-    """
-    smooth = _smooth_cam(cam, size)
-    window = max(9, int(size * 0.12))
-
-    hits = (smooth == ndi.maximum_filter(smooth, size=window)) & (smooth >= threshold)
-    ys, xs = np.nonzero(hits)
-    if ys.size == 0:
-        return []
-
-    radius = int(round(size * 0.085))
-    margin = radius + 4
-    out = []
-    for y, x in zip(ys, xs):
-        out.append({
-            "cx": int(np.clip(x, margin, size - margin)),
-            "cy": int(np.clip(y, margin, size - margin)),
-            "radius": radius,
-            "score": round(float(smooth[y, x]), 3),
-        })
-
-    out.sort(key=lambda d: d["score"], reverse=True)
-
-    kept: list[dict] = []
-    for cand in out:
-        if any((cand["cx"] - k["cx"]) ** 2 + (cand["cy"] - k["cy"]) ** 2
-               < (1.6 * cand["radius"]) ** 2 for k in kept):
-            continue
-        kept.append(cand)
-        if len(kept) >= max_regions:
-            break
-    return kept
 
 
 def marker_key(label: str, binary_label: str) -> str:

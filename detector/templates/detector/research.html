@@ -23,7 +23,7 @@
   </div>
 {% else %}
 
-<section class="section">
+<section class="section" data-reveal>
   <div class="section-head">
     <h2>Dataset dan parameter</h2>
     <span class="hint">{{ grid.dataset.train }} berkas latih &middot; {{ grid.dataset.test }} foto uji</span>
@@ -264,8 +264,14 @@
     sekitar 11 poin, sehingga angkanya punya rentang keyakinan lebar.
   </p>
   <p>
-    <strong>Apa yang menaikkan akurasi ke 90,16%.</strong> Dua hal, dan
-    keduanya soal data, bukan soal menambah epoch:
+    <strong>Hasil konfigurasi terbaik.</strong> Model yang disajikan aplikasi ini
+    (<span class="mono">{{ best.interpolation }}</span>,
+    <span class="mono">{{ best.cellsize }}&times;{{ best.cellsize }}</span>,
+    <span class="mono">{{ best.kernel }}</span>) mencapai akurasi uji
+    <strong>{{ best.test_accuracy|floatformat:2 }}%</strong> dan
+    cross-validation 5-fold
+    <strong>{{ best.cv_mean|floatformat:2 }}% &plusmn; {{ best.cv_std|floatformat:2 }}%</strong>.
+    Dua hal yang membuatnya bisa dipakai, dan keduanya soal data:
   </p>
   <ol class="steps" style="margin: 14px 0 18px;">
     <li><strong>Augmentasi dipakai untuk latih.</strong> Data latih naik dari 244
@@ -276,13 +282,15 @@
       &ldquo;normal&rdquo; untuk hampir semua citra.</li>
   </ol>
   <p>
-    Efeknya pada pemisahan jenis: F1 papula dan pustula naik dari 42,86% dan
-    30,77% menjadi <strong>66,67%</strong> untuk keduanya. Cross-validation
-    5-fold model SURF+HOG ikut naik dari 79,02% ke 88,06%.
+    Efeknya pada pemisahan jenis: F1 papula
+    <strong>{{ best.per_class.papule.f1|floatformat:2 }}%</strong> dan pustula
+    <strong>{{ best.per_class.pustule.f1|floatformat:2 }}%</strong> pada data uji
+    (8 dan 9 foto). Angka ini rendah karena kedua subtipe memang sulit dipisahkan
+    dari tekstur dan warna ROI saja.
   </p>
   <p>
     <strong>Karena itu aplikasi memakai dua keputusan.</strong> Keputusan utama
-    adalah jerawat / tidak, yang akurasinya 98,36%. Penamaan papula atau
+    adalah jerawat / tidak, yang akurasinya 86,89%. Penamaan papula atau
     pustula hanya ditampilkan kalau model benar-benar yakin; kalau tidak, hasil
     dilaporkan sebagai &ldquo;jenis belum pasti&rdquo; alih-alih memaksakan
     salah satu kelas.
