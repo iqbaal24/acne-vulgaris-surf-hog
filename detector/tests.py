@@ -98,6 +98,24 @@ class UploadFlowTests(TestCase):
         response = self.client.get(reverse("detector:research"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Hasil penelitian")
+        self.assertContains(response, "AcneVision")
+
+    def test_delete_detection_removes_item(self):
+        self.client.post(reverse("detector:index"), {"image": make_image()})
+        detection = Detection.objects.get()
+        response = self.client.post(
+            reverse("detector:delete_detection", args=[detection.pk])
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Detection.objects.count(), 0)
+
+    def test_clear_history_removes_all(self):
+        self.client.post(reverse("detector:index"), {"image": make_image("a.jpg")})
+        self.client.post(reverse("detector:index"), {"image": make_image("b.jpg")})
+        self.assertEqual(Detection.objects.count(), 2)
+        response = self.client.post(reverse("detector:clear_history"))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Detection.objects.count(), 0)
 
 
 class FeatureContractTests(TestCase):

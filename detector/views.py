@@ -4,6 +4,7 @@ from pathlib import Path
 
 from django.conf import settings
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
 
 from ml import labels
 from ml.inference import model_available, predict
@@ -87,6 +88,28 @@ def history(request):
             "normal_count": total - acne_count,
         },
     )
+
+
+@require_POST
+def delete_detection(request, pk):
+    detection = get_object_or_404(Detection, pk=pk)
+    if detection.image:
+        detection.image.delete(save=False)
+    if detection.result_image:
+        detection.result_image.delete(save=False)
+    detection.delete()
+    return redirect("detector:history")
+
+
+@require_POST
+def clear_history(request):
+    for detection in Detection.objects.all():
+        if detection.image:
+            detection.image.delete(save=False)
+        if detection.result_image:
+            detection.result_image.delete(save=False)
+    Detection.objects.all().delete()
+    return redirect("detector:history")
 
 
 def _load_json(name: str):
