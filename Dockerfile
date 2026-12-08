@@ -31,9 +31,12 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY --chown=user:user . .
+# WORKDIR creates /app as root:root 0755, so the unprivileged user cannot create
+# db.sqlite3 in it and `manage.py migrate` exits 1. Everything the app writes
+# (database, collected static, uploads) lives under /app, so hand it over.
 RUN mkdir -p /app/media /app/staticfiles \
     && chmod +x /app/entrypoint.sh \
-    && chown -R user:user /app/media /app/staticfiles
+    && chown -R user:user /app
 
 USER user
 

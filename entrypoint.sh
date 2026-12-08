@@ -5,6 +5,14 @@ set -e
 
 PORT="${PORT:-7860}"
 
+# Cheap guard: every command below writes into the working directory (SQLite
+# file, collected static, uploads). A read-only app dir makes migrate exit 1
+# with a stack trace that reads like a code bug.
+if [ ! -w . ]; then
+    echo "entrypoint: $(pwd) is not writable by $(id -un); cannot create the database" >&2
+    exit 1
+fi
+
 python manage.py migrate --noinput
 python manage.py collectstatic --noinput >/dev/null
 
