@@ -7,6 +7,10 @@ Aplikasi web berbasis **Django** untuk mengklasifikasikan citra kulit ke dalam t
 
 Arsitektur: **Django (server-rendered templates)** → **modul ML in-process (`SURF + HOG + warna + SVM`)** → **SQLite**. Inferensi berjalan langsung di CPU tanpa PyTorch, TensorFlow, maupun ONNX Runtime.
 
+**Demo live:** <https://acne-vulgaris.onrender.com> — container Django di Render
+(tier gratis, jadi kunjungan pertama setelah idle bisa menunggu ±1 menit dan
+satu prediksi ±15 detik; lihat [`DEPLOY.md`](DEPLOY.md)).
+
 ---
 
 ## Alur Sistem

@@ -26,10 +26,10 @@ mengonfigurasi semuanya, jadi deploy-nya cuma import blueprint.
 Blueprint otomatis mengisi `DJANGO_DEBUG=False`, `DJANGO_ALLOWED_HOSTS`,
 `DJANGO_CSRF_TRUSTED_ORIGINS`, dan `DJANGO_SECRET_KEY` acak.
 
-**Yang perlu diketahui soal 0.1 CPU:** pipeline SURF + HOG itu CPU-bound. Satu
-prediksi di 0.1 CPU bisa 20–40 detik, dan kunjungan pertama setelah service
-tidur menunggu ±1 menit. Cukup untuk demo portofolio, tapi jangan dipakai
-menguji foto berukuran besar berulang-ulang.
+**Yang perlu diketahui soal 0.1 CPU:** pipeline SURF + HOG itu CPU-bound. Di
+instance yang sudah jalan, satu prediksi (unggah → hasil) terukur **±15 detik**,
+dan kunjungan pertama setelah service tidur menunggu ±1 menit. Cukup untuk demo
+portofolio, tapi jangan dipakai menguji foto besar berulang-ulang.
 
 ## B. Kalau butuh cepat (perlu kartu untuk verifikasi)
 
