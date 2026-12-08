@@ -182,3 +182,4 @@ prediksi 20–40 detik, SQLite & media sementara) dan alternatif yang lebih cepa
 - Aplikasi ini adalah alat bantu penelitian/skrining dini, bukan diagnosis medis.
 - Penanda area lesi (`ml/lesions.py`) merupakan detektor bercak kemerahan heuristik berbasis ruang warna CIELAB, bukan detektor bounding box terlatih.
 - Foto input sebaiknya berupa *close-up* area kulit agar keypoint SURF dan kotak ROI fokus pada lesi, bukan tepi hidung, bibir, atau rambut.
+- **Foto makro ekstrem bisa salah disebut normal.** Model dilatih pada foto area kulit yang lebih lebar; pada uji internal, 5 dari 12 foto jerawat berubah menjadi "normal" ketika di-crop 40%. Augmentasi crop/zoom memperbaiki sisi itu (recall close-up 53% &rarr; 65%) tetapi menurunkan akurasi pada data uji asli (86,9% &rarr; 77,1%), jadi tidak dipakai. Halaman hasil kini menampilkan peringatan bila detektor bercak menemukan banyak kandidat sementara classifier menilai normal.

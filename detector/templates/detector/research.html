@@ -249,7 +249,8 @@
   <p>
     <strong>Batas yang terukur.</strong> Kalau papula dan pustula digabung
     menjadi satu kelas (biner: jerawat vs kulit normal), akurasi data uji
-    mencapai <strong>86,89%</strong> dengan model SURF+HOG+warna. Seluruh
+    mencapai <strong>93,44%</strong> dengan model SURF+HOG+warna yang merata-ratakan
+    blok fitur dari tiga keypoint (bilinear, 16&times;16, kernel linear). Seluruh
     kesalahan tiga kelas terkonsentrasi pada pertukaran papula &harr; pustula.
   </p>
   <p>
@@ -290,7 +291,7 @@
   </p>
   <p>
     <strong>Karena itu aplikasi memakai dua keputusan.</strong> Keputusan utama
-    adalah jerawat / tidak, yang akurasinya 86,89%. Penamaan papula atau
+    adalah jerawat / tidak, yang akurasinya 93,44%. Penamaan papula atau
     pustula hanya ditampilkan kalau model benar-benar yakin; kalau tidak, hasil
     dilaporkan sebagai &ldquo;jenis belum pasti&rdquo; alih-alih memaksakan
     salah satu kelas.

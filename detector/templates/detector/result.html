@@ -127,13 +127,21 @@
       <div class="verdict">
         <span class="label">{{ detection.display_label }}</span>
       </div>
-      <p class="lede" style="margin-top:6px;">{{ description }}</p>
+      <p class="lede" style="margin-top:6px;">
+        {% if not detection.is_acne and detection.lesion_total >= 8 %}
+          Detektor menandai {{ detection.lesion_total }} kandidat bercak merah, tetapi
+          klasifikasi citra menilai teksturnya normal. Dua hasil ini saling bertentangan;
+          lihat catatan di bawah.
+        {% else %}
+          {{ description }}
+        {% endif %}
+      </p>
     </div>
 
     <div class="card card-pad">
       <div class="card-head">
         <h2>Keputusan utama</h2>
-        <span class="hint">akurasi uji biner 86,89%</span>
+        <span class="hint">akurasi uji biner 93,44%</span>
       </div>
       <ul class="rows">
         <li>
@@ -146,6 +154,16 @@
           <span class="value">{{ detection.binary_confidence_percent }}%</span>
         </li>
       </ul>
+      {% if not detection.is_acne and detection.lesion_total >= 8 %}
+        <div class="notice" style="margin-top:12px;">
+          <strong>Perlu konfirmasi</strong>
+          Detektor bercak menemukan {{ detection.lesion_total }} kandidat area merah,
+          tetapi classifier menilai foto ini kulit normal. Model dilatih pada foto area
+          kulit yang lebih lebar; pada foto close-up/makro hasilnya bisa keliru — pada
+          uji internal, 5 dari 12 foto jerawat berubah menjadi "normal" ketika di-crop
+          40%. Coba unggah foto dengan area kulit lebih luas, atau cek mode dua kelas.
+        </div>
+      {% endif %}
       {% if detection.label == "undetermined" %}
         <p class="small muted" style="margin-top: 12px;">
           Skor jerawat / tidak berada di dekat ambang keputusan, sehingga sistem
