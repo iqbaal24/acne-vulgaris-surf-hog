@@ -52,22 +52,19 @@ def read_manifest() -> list[dict]:
     return rows
 
 
-def process(job: tuple[str, str]) -> dict:
+def process(job: tuple[str, str, int]) -> dict:
     """Compute SURF, colour and every HOG variant for one image."""
-    path, interpolation = job
+    path, interpolation, roi_keypoints = job
     result = F.extract(ROOT / path, interpolation=interpolation, cell_size=CELL_SIZES[0],
-                       threshold=THRESHOLD)
+                       threshold=THRESHOLD, roi_keypoints=roi_keypoints)
     hogs = {CELL_SIZES[0]: result["hog"]}
+    patches = result.get("patches") or []
     for cell in CELL_SIZES[1:]:
-        # Reuse the ROI computed once, only the HOG grid changes.
-        if result["bbox"] is None:
+        # Same ROIs as the served cell size; only the HOG grid changes.
+        if not patches:
             hogs[cell] = np.zeros(F.hog_dimension(cell))
             continue
-        image = F.open_rgb(ROOT / path)
-        patch = F.crop_rgb(image, result["bbox"])
-        hogs[cell] = F.hog_vector(
-            np.asarray(F.Image.fromarray(patch).convert("L"), dtype=np.float64), cell
-        )
+        hogs[cell] = np.mean([F.hog_vector(p, cell) for p in patches], axis=0)
     return {
         "surf": result["surf"],
         "colour": result["colour"],
@@ -82,10 +79,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workers", type=int, default=6)
     parser.add_argument("--interpolations", nargs="*", default=list(INTERPOLATIONS))
+    parser.add_argument(
+        "--roi-keypoints", type=int, default=1,
+        help="Keypoints averaged into one ROI feature block (1 = journal's "
+             "single anchor). Caches are suffixed _k<N> when N > 1.",
+    )
     args = parser.parse_args()
 
     rows = read_manifest()
     FEATURES.mkdir(parents=True, exist_ok=True)
+    k = max(1, args.roi_keypoints)
+    suffix = "" if k == 1 else f"_k{k}"
 
     y = np.array([int(r["label"]) for r in rows])
     split = np.array([r["split"] for r in rows])
@@ -93,7 +97,7 @@ def main() -> None:
 
     for interpolation in args.interpolations:
         started = time.perf_counter()
-        jobs = [(r["path"], interpolation) for r in rows]
+        jobs = [(r["path"], interpolation, k) for r in rows]
         results: list[dict] = []
 
         with ProcessPoolExecutor(max_workers=args.workers) as pool:
@@ -107,7 +111,7 @@ def main() -> None:
                           flush=True)
 
         np.savez_compressed(
-            FEATURES / f"surf_{interpolation}.npz",
+            FEATURES / f"surf_{interpolation}{suffix}.npz",
             X_surf=np.vstack([r["surf"] for r in results]),
             X_colour=np.vstack([r["colour"] for r in results]),
             keypoints=np.array([r["keypoints"] for r in results]),
@@ -118,7 +122,7 @@ def main() -> None:
 
         for cell in CELL_SIZES:
             np.savez_compressed(
-                FEATURES / f"hog_{interpolation}_{cell}.npz",
+                FEATURES / f"hog_{interpolation}_{cell}{suffix}.npz",
                 X_hog=np.vstack([r["hog"][cell] for r in results]),
             )
 

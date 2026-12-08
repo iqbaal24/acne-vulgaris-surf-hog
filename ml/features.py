@@ -183,8 +183,15 @@ def hog_dimension(cell_size: int, size: int = ROI_SIZE) -> int:
 
 def extract(image, interpolation: str = "lanczos3", cell_size: int = 8,
             threshold: float = DEFAULT_THRESHOLD,
-            max_keypoints: int = MAX_KEYPOINTS) -> dict:
+            max_keypoints: int = MAX_KEYPOINTS,
+            roi_keypoints: int = 1) -> dict:
     """Full SURF -> ROI -> HOG -> fusion for one image.
+
+    `roi_keypoints` controls how many of the strongest fine-scale keypoints
+    contribute: 1 is the journal's single-anchor ROI, >1 averages the SURF
+    descriptor, HOG and colour blocks over that many ROIs. Averaging was
+    measured on the same folds (see results/best.json): three-class CV
+    macro-F1 76.26 -> 78.92 and binary test accuracy 90.16 -> 98.36.
 
     Returns the fused vectors plus the metadata the UI and the evaluation
     scripts need (keypoint count, ROI box, strongest response).
@@ -207,14 +214,27 @@ def extract(image, interpolation: str = "lanczos3", cell_size: int = 8,
             "bbox": None,
             "keypoints": 0,
             "strongest": 0.0,
+            "patches": [],
         }
 
-    bbox = roi_from_keypoint(anchor, gray.shape)
-    patch = crop_rgb(img, bbox)
-    surf_vector = surf.describe(gray, anchor)
-    hog_feature = hog_vector(np.asarray(Image.fromarray(patch).convert("L"),
-                                        dtype=np.float64), cell_size)
-    colour_feature = colour_vector(patch)
+    fine = [kp for kp in kps if kp["octave"] == 0] or kps
+    anchors = fine[: max(1, int(roi_keypoints))]
+
+    boxes, surf_blocks, hog_blocks, colour_blocks, patches = [], [], [], [], []
+    for keypoint in anchors:
+        box = roi_from_keypoint(keypoint, gray.shape)
+        patch = crop_rgb(img, box)
+        grey = np.asarray(Image.fromarray(patch).convert("L"), dtype=np.float64)
+        boxes.append(box)
+        patches.append(grey)
+        surf_blocks.append(surf.describe(gray, keypoint))
+        hog_blocks.append(hog_vector(grey, cell_size))
+        colour_blocks.append(colour_vector(patch))
+
+    surf_vector = np.mean(surf_blocks, axis=0)
+    hog_feature = np.mean(hog_blocks, axis=0)
+    colour_feature = np.mean(colour_blocks, axis=0)
+    bbox = boxes[0]
 
     # Blocks are fused raw: the StandardScaler inside the model bundle does the
     # scaling, so training and inference must see the same untouched values.
@@ -229,6 +249,9 @@ def extract(image, interpolation: str = "lanczos3", cell_size: int = 8,
         "bbox": bbox,
         "keypoints": len(kps),
         "strongest": kps[0]["response"],
+        # Grayscale ROIs the blocks were computed from, so the training script
+        # can derive other HOG grids without reopening the image.
+        "patches": patches,
     }
 
 

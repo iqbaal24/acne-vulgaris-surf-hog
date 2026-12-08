@@ -19,7 +19,8 @@ satu prediksi ±15 detik; lihat [`DEPLOY.md`](DEPLOY.md)).
 citra RGB (unggah berkas / kamera langsung + crop area kulit)
   → grayscale + resize 256×256 (bicubic | bilinear | lanczos3)
   → SURF: keypoint dari determinan Hessian, ambang det(H) ≥ 1000 (64 fitur deskriptor)
-  → ROI: kotak di sekitar keypoint terkuat pada skala halus
+  → ROI: kotak di sekitar keypoint terkuat pada skala halus (model yang
+    dilayani merata-ratakan blok fitur dari 3 keypoint terkuat)
   → HOG: ROI dinormalisasi 64×64, 9 bin orientasi, cellsize 4 | 8 | 16 | 32
   → fusi fitur SURF (64) + HOG (1.764 pada 8×8) + ringkasan warna ROI (10) = 1.838 fitur
   → SVM: kernel linear | polynomial | RBF
@@ -129,8 +130,17 @@ Karena dataset Kaggle berisi puluhan varian augmentasi per foto asli, `prepare_d
 
 | Konfigurasi | Uji 3 Kelas | 5-Fold CV | Uji Biner (Jerawat/Tidak) |
 |---|---|---|---|
-| SURF + HOG (konfigurasi jurnal: `bicubic`, `8×8`, `polynomial`) | **77,05%** | — | — |
-| **SURF + HOG + Warna (`bicubic`, `8×8`, `rbf`)** | **80,33%** | **88,06% ± 0,87%** | **86,89%** |
+| Reproduksi jurnal, ROI 1 keypoint (`bicubic`, `8×8`, `polynomial`) | **77,05%** | — | — |
+| Reproduksi jurnal, ROI 1 keypoint (`bicubic`, `8×8`, `rbf`) + warna | **80,33%** | **88,06% ± 0,87%** | **86,89%** |
+| **Model yang dilayani: ROI 3 keypoint (`bilinear`, `16×16`, `linear`)** | **86,89%** | **88,12% ± 0,90%** | **93,44%** |
+
+Dua baris pertama adalah reproduksi apa adanya (ROI satu keypoint, seperti
+jurnal). Baris ketiga adalah ekstensi yang sekarang dilayani aplikasi: blok SURF,
+HOG dan warna dirata-ratakan dari tiga keypoint terkuat, sehingga ROI tidak lagi
+bergantung pada satu titik yang bisa jatuh di tepi lesi. Uji biner memakai SVC
+khusus jerawat-vs-normal, bukan penjumlahan probabilitas dua kelas jerawat
+(`ml/inference.py`). Grid 72 konfigurasi di halaman **Penelitian** dihitung
+dengan pipeline ekstensi ini, jadi angka `best.json` dan tabel grid konsisten.
 
 ---
 

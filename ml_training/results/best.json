@@ -1,56 +1,61 @@
 {
   "feature_set": "extension",
-  "interpolation": "bicubic",
-  "cellsize": 8,
-  "kernel": "rbf",
-  "features": 1838,
-  "seconds": 15.5,
-  "train_accuracy": 99.8,
-  "test_accuracy": 80.33,
+  "interpolation": "bilinear",
+  "cellsize": 16,
+  "kernel": "linear",
+  "features": 398,
+  "seconds": 2.7,
+  "train_accuracy": 99.3,
+  "test_accuracy": 86.89,
   "confusion_matrix": [
     [
-      44,
-      0,
+      43,
+      1,
       0
     ],
     [
-      3,
-      3,
-      2
+      1,
+      6,
+      1
     ],
     [
-      4,
+      2,
       3,
-      2
+      4
     ]
   ],
   "per_class": {
     "non-acne": {
-      "precision": 86.27,
-      "recall": 100.0,
-      "f1": 92.63,
+      "precision": 93.48,
+      "recall": 97.73,
+      "f1": 95.56,
       "support": 44
     },
     "papule": {
-      "precision": 50.0,
-      "recall": 37.5,
-      "f1": 42.86,
+      "precision": 60.0,
+      "recall": 75.0,
+      "f1": 66.67,
       "support": 8
     },
     "pustule": {
-      "precision": 50.0,
-      "recall": 22.22,
-      "f1": 30.77,
+      "precision": 80.0,
+      "recall": 44.44,
+      "f1": 57.14,
       "support": 9
     }
   },
-  "cv_mean": 88.06,
-  "cv_std": 0.87,
+  "cv_mean": 88.12,
+  "cv_std": 0.9,
   "cv_folds": [
-    87.09,
-    88.58,
-    87.21,
-    89.41,
-    88.03
-  ]
+    88.46,
+    89.55,
+    88.03,
+    87.76,
+    86.8
+  ],
+  "binary": {
+    "accuracy": 93.44,
+    "recall": 88.24,
+    "precision": 88.24
+  }
 }

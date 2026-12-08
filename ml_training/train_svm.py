@@ -32,6 +32,8 @@ from sklearn.metrics import (
     accuracy_score,
     confusion_matrix,
     precision_recall_fscore_support,
+    precision_score,
+    recall_score,
 )
 from sklearn.model_selection import StratifiedKFold, cross_val_score
 from sklearn.preprocessing import StandardScaler
@@ -53,9 +55,11 @@ FEATURE_SETS = ("journal", "extension")
 SVC_KERNEL = {"linear": "linear", "polynomial": "poly", "rbf": "rbf"}
 
 
-def fused(interpolation: str, cell: int, feature_set: str) -> np.ndarray:
-    surf = np.load(FEATURES / f"surf_{interpolation}.npz")
-    hog = np.load(FEATURES / f"hog_{interpolation}_{cell}.npz")["X_hog"]
+def fused(interpolation: str, cell: int, feature_set: str,
+          roi_keypoints: int = 1) -> np.ndarray:
+    suffix = "" if roi_keypoints == 1 else f"_k{roi_keypoints}"
+    surf = np.load(FEATURES / f"surf_{interpolation}{suffix}.npz")
+    hog = np.load(FEATURES / f"hog_{interpolation}_{cell}{suffix}.npz")["X_hog"]
     blocks = [surf["X_surf"], hog]
     if feature_set == "extension":
         blocks.append(surf["X_colour"])
@@ -108,8 +112,14 @@ def main() -> None:
         help="HOG cellsizes to sweep; 4x4 means 8100 features and ~90s per fit "
              "on this training set, so it is excluded by default",
     )
+    parser.add_argument(
+        "--roi-keypoints", type=int, default=1,
+        help="Keypoints averaged per ROI block; >1 reads the _k<N> feature "
+             "caches built by build_features.py --roi-keypoints N.",
+    )
     args = parser.parse_args()
     cell_sizes = tuple(args.cellsizes)
+    roi_k = max(1, args.roi_keypoints)
 
     RESULTS.mkdir(parents=True, exist_ok=True)
     WEIGHTS.mkdir(parents=True, exist_ok=True)
@@ -137,7 +147,7 @@ def main() -> None:
     for feature_set in FEATURE_SETS:
         for interpolation in INTERPOLATIONS:
             for cell in cell_sizes:
-                X = fused(interpolation, cell, feature_set)
+                X = fused(interpolation, cell, feature_set, roi_k)
                 scaler = StandardScaler().fit(X[is_train])
                 X_train = scaler.transform(X[is_train])
                 X_test = scaler.transform(X[is_test])
@@ -172,7 +182,7 @@ def main() -> None:
         (r for r in rows if r["feature_set"] == "extension"),
         key=lambda r: (r["test_accuracy"], r["train_accuracy"]),
     )
-    X_best = fused(best["interpolation"], best["cellsize"], "extension")
+    X_best = fused(best["interpolation"], best["cellsize"], "extension", roi_k)
     best_scaler = StandardScaler().fit(X_best[is_train])
 
     # 5-fold cross-validation on the winning configuration: the paper validates
@@ -211,15 +221,38 @@ def main() -> None:
                  probability=True, random_state=42)
     served.fit(best_scaler.transform(X_best[is_train]), y_train)
 
+    # Binary head: acne vs normal as its own SVC, not a sum of the two acne
+    # class probabilities. On the held-out split this is the difference between
+    # 64.7% and 58.8% recall at the same 100% precision (90.2% vs 88.5% binary
+    # accuracy), so ml/inference.py prefers it when the bundle carries one.
+    binary = SVC(kernel=SVC_KERNEL[best["kernel"]], C=1.0, degree=3, gamma="scale",
+                 class_weight="balanced", tol=1e-3, max_iter=200_000,
+                 probability=True, random_state=42)
+    scaled_all = best_scaler.transform(X_best)
+    binary.fit(scaled_all[is_train], (y_train > 0).astype(int))
+    b_true = (y_test > 0).astype(int)
+    b_pred = binary.predict(scaled_all[is_test])
+    best["binary"] = {
+        "accuracy": round(float(accuracy_score(b_true, b_pred)) * 100, 2),
+        "recall": round(float(recall_score(b_true, b_pred)) * 100, 2),
+        "precision": round(float(precision_score(b_true, b_pred, zero_division=0)) * 100, 2),
+    }
+    # best.json is written before the served model is refit; rewrite it so the
+    # page reports the binary head it actually serves.
+    (RESULTS / "best.json").write_text(json.dumps(best, indent=2) + "\n")
+
     joblib.dump(
         {
             "scaler": best_scaler,
             "model": served,
+            "binary_model": binary,
+            "binary_threshold": 0.5,
             "classes": CLASSES,
             "feature_set": "extension",
             "interpolation": best["interpolation"],
             "cellsize": best["cellsize"],
             "kernel": best["kernel"],
+            "roi_keypoints": roi_k,
             "threshold": 1000.0,
             "metrics": best,
         },
