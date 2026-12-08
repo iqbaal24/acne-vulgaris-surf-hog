@@ -6,7 +6,7 @@
 # no CPU to spare. Hugging Face Spaces is the recommended target.
 services:
   - type: web
-    name: acne-vulgaris
+    name: acnevision
     runtime: docker
     plan: free
     region: singapore

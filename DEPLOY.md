@@ -20,8 +20,13 @@ mengonfigurasi semuanya, jadi deploy-nya cuma import blueprint.
 3. **New +** → **Blueprint** → pilih repo → **Apply**.
 4. Tunggu build pertama ±5–8 menit (pip install scipy/scikit-learn, unggah
    image 42 MB). Status berubah `Live` kalau health check `/healthz/` lulus.
-5. URL-nya: `https://acne-vulgaris.onrender.com` (atau nama lain kalau diganti
+5. URL-nya: `https://acnevision.onrender.com` (atau nama lain kalau diganti
    di `render.yaml`).
+
+   **Ganti nama/subdomain:** ubah **Settings → Name** di dashboard Render dulu,
+   baru ubah `name:` di `render.yaml` dan push. Kalau `render.yaml` diubah lebih
+   dulu, blueprint menganggapnya service baru dan kamu dapat dua instance
+   (dua-duanya memakan jatah 750 jam/bulan).
 
 Blueprint otomatis mengisi `DJANGO_DEBUG=False`, `DJANGO_ALLOWED_HOSTS`,
 `DJANGO_CSRF_TRUSTED_ORIGINS`, dan `DJANGO_SECRET_KEY` acak.
