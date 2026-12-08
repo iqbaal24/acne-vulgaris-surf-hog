@@ -154,6 +154,13 @@
           <span class="value">{{ detection.binary_confidence_percent }}%</span>
         </li>
       </ul>
+      {% if detection.is_acne and detection.binary_confidence < 0.6 %}
+        <p class="small muted" style="margin-top: 12px;">
+          Keyakinan model rendah ({{ detection.binary_confidence_percent }}%): keputusan
+          berada dekat ambang, jadi hasil ini lebih lemah daripada angka akurasi uji.
+          Foto dengan pencahayaan lebih rata atau area kulit lebih luas biasanya menaikkan keyakinan.
+        </p>
+      {% endif %}
       {% if not detection.is_acne and detection.lesion_total >= 8 %}
         <div class="notice" style="margin-top:12px;">
           <strong>Perlu konfirmasi</strong>

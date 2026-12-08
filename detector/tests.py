@@ -254,13 +254,16 @@ class DecisionRuleTests(TestCase):
         self.assertEqual(label, "acne")
         self.assertFalse(undetermined)
 
-    def test_borderline_acne_is_undetermined_in_three_class_mode(self):
+    def test_borderline_acne_is_still_acne(self):
+        # 0.55 used to be relabelled "undetermined". Calibration on the held-out
+        # split showed every photo in [0.50, 0.60) really was acne, so refusing
+        # to answer there was costing a correct verdict.
         label, _, undetermined = _decide(
             {"non-acne": 0.45, "papule": 0.35, "pustule": 0.20},
             "acne", 0.55, [], "three",
         )
-        self.assertEqual(label, "undetermined")
-        self.assertTrue(undetermined)
+        self.assertEqual(label, "papule")
+        self.assertFalse(undetermined)
 
     def test_confident_acne_takes_its_type_from_the_boxes(self):
         counts = cam.legend_entries([

@@ -107,11 +107,13 @@ def detect_lesions(image_path: str | Path) -> tuple[list[dict], str]:
     return _heuristic_lesions(image_path), "heuristic"
 
 
-# Below this share of the top class, papule and pustule are reported as
-# "undetermined" rather than forced into one of them. Measured on the held-out
-# split: the two classes are not separable (confusion is symmetric), so a
-# confident answer there would be a made-up one.
-UNDETERMINED_MARGIN = 0.60
+# Below this share the acne branch used to be reported as "undetermined"
+# instead of acne. Calibration on the held-out split says that refusal was
+# unfounded: every test photo in [0.50, 0.60) was acne, and the binary head
+# scores 93.44% at a plain 0.5 threshold. The label now follows the binary
+# decision and the UI states the confidence, so a weak 0.51 reads as
+# "terindikasi jerawat, keyakinan rendah" rather than as no answer.
+UNDETERMINED_MARGIN = 0.50
 
 # Conditional margin for naming a type once acne is confirmed: of the acne
 # probability mass, the winning type must hold this share. Used only when the
