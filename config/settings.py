@@ -20,10 +20,41 @@ SECRET_KEY = os.environ.get(
 
 DEBUG = env_bool("DJANGO_DEBUG", True)
 
+# Free hosts terminate TLS in front of the app, so the request reaches gunicorn
+# as plain HTTP with X-Forwarded-Proto: https. Django must be told to trust that
+# header, otherwise request.is_secure() is False and CSRF checks fail.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+# Cookies only travel over HTTPS once DEBUG is off. Every supported host
+# terminates TLS, so this is safe there. SECURE_SSL_REDIRECT is deliberately
+# NOT enabled: the platform health check reaches the container over
+# http://127.0.0.1 and a 301 there would mark the service unhealthy.
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+SECURE_HSTS_SECONDS = 31536000 if not DEBUG else 0
+SECURE_HSTS_INCLUDE_SUBDOMAINS = False
+SECURE_HSTS_PRELOAD = False
+
+# Defaults cover the hostnames the free platforms hand out; override with
+# DJANGO_ALLOWED_HOSTS when deploying to a real domain.
 ALLOWED_HOSTS = [
     h.strip()
-    for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,[::1]").split(",")
+    for h in os.environ.get(
+        "DJANGO_ALLOWED_HOSTS",
+        "localhost,127.0.0.1,[::1],.hf.space,.onrender.com,.koyeb.app,.fly.dev",
+    ).split(",")
     if h.strip()
+]
+
+# Django 4+ requires scheme-qualified origins for CSRF over HTTPS. The wildcard
+# subdomain form covers the random <owner>-<space>.hf.space hostnames.
+CSRF_TRUSTED_ORIGINS = [
+    o.strip()
+    for o in os.environ.get(
+        "DJANGO_CSRF_TRUSTED_ORIGINS",
+        "https://*.hf.space,https://*.onrender.com,https://*.koyeb.app,https://*.fly.dev",
+    ).split(",")
+    if o.strip()
 ]
 
 # Django's test client sends Host: testserver.
@@ -45,6 +76,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # WhiteNoise answers static-file requests before the view layer wakes up.
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -93,7 +126,10 @@ WSGI_APPLICATION = "config.wsgi.application"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+        # DJANGO_DATABASE_PATH lets a host with a persistent volume keep the
+        # scan history across restarts. Free containers have no volume, so the
+        # default file is recreated empty on every redeploy; that is expected.
+        "NAME": os.environ.get("DJANGO_DATABASE_PATH", BASE_DIR / "db.sqlite3"),
     }
 }
 
@@ -122,8 +158,18 @@ STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
+# Compressed (not manifest) storage: manifest hashing raises on a missing
+# reference, and this app ships a handful of hand-written assets. Compressed
+# just pre-gzips them for WhiteNoise.
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+}
+WHITENOISE_MAX_AGE = 60 * 60 * 24 * 7
+
 MEDIA_URL = "media/"
-MEDIA_ROOT = BASE_DIR / "media"
+# Overridable so a host with a mounted disk can point uploads at it.
+MEDIA_ROOT = Path(os.environ.get("DJANGO_MEDIA_ROOT", BASE_DIR / "media"))
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

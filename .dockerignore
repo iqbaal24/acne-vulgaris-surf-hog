@@ -1,0 +1,26 @@
+# Build context: keep the 127 MB dataset archive, the training data and the
+# local virtualenvs out of the image. Only ml_training/results is needed at
+# runtime (the "Penelitian" page reads its JSON).
+
+.git
+.github
+.venv
+.venv-yolo
+__pycache__
+**/__pycache__
+*.py[cod]
+.env
+db.sqlite3
+staticfiles
+media
+runs
+archive.zip
+*.zip
+yolov8n.pt
+Pasted image*.png
+screencapture-*.png
+
+# Training data and scripts stay out; the served JSON metrics come in.
+ml_training/*
+!ml_training/results
+!ml_training/results/**

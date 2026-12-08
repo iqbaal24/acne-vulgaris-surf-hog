@@ -1,0 +1,28 @@
+# Render blueprint (alternative to Hugging Face Spaces).
+#
+# Import the GitHub repo at https://dashboard.render.com/blueprints and Render
+# picks this file up. The free instance is 0.1 vCPU / 512 MB: the models fit in
+# RAM (peak measured at 271 MB), but inference is slow because there is almost
+# no CPU to spare. Hugging Face Spaces is the recommended target.
+services:
+  - type: web
+    name: acne-vulgaris
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz/
+    autoDeploy: true
+    envVars:
+      - key: DJANGO_DEBUG
+        value: "False"
+      - key: DJANGO_ALLOWED_HOSTS
+        value: ".onrender.com"
+      - key: DJANGO_CSRF_TRUSTED_ORIGINS
+        value: "https://*.onrender.com"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: WEB_TIMEOUT
+        value: "180"

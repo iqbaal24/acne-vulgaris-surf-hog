@@ -9,3 +9,9 @@ joblib>=1.4
 
 # Dataset download helper used by the training scripts
 kagglehub>=0.3
+
+# Production server + static files. Gunicorn is what entrypoint.sh starts;
+# WhiteNoise serves collectstatic output from the same process, so the free
+# hosts need no nginx sidecar.
+gunicorn>=23.0
+whitenoise>=6.7

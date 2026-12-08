@@ -147,8 +147,21 @@ Dua puluh lima unit test memverifikasi alur unggah, validasi berkas, halaman has
 | `DJANGO_DEBUG` | `True` | mode debug |
 | `DJANGO_SECRET_KEY` | nilai dev | ganti sebelum deploy |
 | `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | daftar host |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | domain platform | origin HTTPS untuk CSRF |
+| `DJANGO_DATABASE_PATH` | `db.sqlite3` | pindahkan DB ke volume persisten |
+| `DJANGO_MEDIA_ROOT` | `media/` | pindahkan unggahan ke volume persisten |
 | `MAX_UPLOAD_SIZE_MB` | `5` | batas ukuran unggahan |
 | `ML_WEIGHTS_FILENAME` | `svm_surf_hog.joblib` | nama bundle model di `ml/weights/` |
+
+---
+
+## Deploy
+
+Aplikasi sudah berbentuk container (`Dockerfile` + `entrypoint.sh`: migrate →
+collectstatic → gunicorn). Jalur gratis tanpa kartu: **Render** lewat
+`render.yaml` (import blueprint, ±5 menit). Detail batasan (0.1 CPU berarti
+prediksi 20–40 detik, SQLite & media sementara) dan alternatif yang lebih cepat
+(Cloud Run, Oracle Always Free, HF Spaces) ada di [`DEPLOY.md`](DEPLOY.md).
 
 ## Batasan
 
