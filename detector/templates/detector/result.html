@@ -144,15 +144,23 @@
         <span class="hint">akurasi uji biner 93,44%</span>
       </div>
       <ul class="rows">
-        <li>
-          <span class="name">
-            {% if detection.is_acne %}Terindikasi jerawat{% else %}Kulit normal{% endif %}
-          </span>
-          <span class="bar {% if detection.is_acne %}acne-bar{% else %}lead{% endif %}">
-            <i style="width: {{ detection.binary_confidence_percent }}%"></i>
-          </span>
-          <span class="value">{{ detection.binary_confidence_percent }}%</span>
-        </li>
+        {% if detection.conflicting_signals %}
+          <li>
+            <span class="name">Sinyal bertentangan</span>
+            <span class="bar"><i style="width: 0%"></i></span>
+            <span class="value">&mdash;</span>
+          </li>
+        {% else %}
+          <li>
+            <span class="name">
+              {% if detection.is_acne %}Terindikasi jerawat{% else %}Kulit normal{% endif %}
+            </span>
+            <span class="bar {% if detection.is_acne %}acne-bar{% else %}lead{% endif %}">
+              <i style="width: {{ detection.binary_confidence_percent }}%"></i>
+            </span>
+            <span class="value">{{ detection.binary_confidence_percent }}%</span>
+          </li>
+        {% endif %}
       </ul>
       {% if detection.is_acne and detection.binary_confidence < 0.6 %}
         <p class="small muted" style="margin-top: 12px;">

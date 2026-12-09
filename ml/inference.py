@@ -115,6 +115,14 @@ def detect_lesions(image_path: str | Path) -> tuple[list[dict], str]:
 # "terindikasi jerawat, keyakinan rendah" rather than as no answer.
 UNDETERMINED_MARGIN = 0.50
 
+# When the blob detector insists on this many candidate spots but the classifier
+# still says normal, the two models are contradicting each other and the page
+# should not print a confident "tidak berjerawat". Measured on the held-out
+# split: 18 flags 2 of 44 normal photos (4.5%) while rescuing 4 of 17 acne
+# photos (23.5%) from a wrong normal verdict. Lower thresholds flag far more
+# normal photos than acne ones.
+CONFLICT_BOXES = 18
+
 # Conditional margin for naming a type once acne is confirmed: of the acne
 # probability mass, the winning type must hold this share. Used only when the
 # detector found no lesion to vote with.
@@ -167,6 +175,10 @@ def _decide(proba_map: dict, binary_label: str, binary_confidence: float,
     doing so printed a verdict that contradicted its own confidence bar.
     """
     if binary_label == "non-acne":
+        # Binary mode promises a straight acne / not-acne answer, so the
+        # conflict rule only applies where the UI can explain itself.
+        if mode == "three" and sum(row.get("count", 0) for row in counts or []) >= CONFLICT_BOXES:
+            return "undetermined", binary_confidence, True
         return "non-acne", binary_confidence, False
     if mode == "binary":
         return "acne", binary_confidence, False

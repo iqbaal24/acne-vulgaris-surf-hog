@@ -265,6 +265,28 @@ class DecisionRuleTests(TestCase):
         self.assertEqual(label, "papule")
         self.assertFalse(undetermined)
 
+    def test_normal_with_many_blobs_is_flagged_as_conflict(self):
+        # 24 blob candidates + a confident normal verdict is the case a user
+        # reported: the page claimed "tidak berjerawat" over 24 red spots.
+        counts = [{"label": "acne", "name": "Kandidat bercak", "count": 24,
+                   "color": "#b23a2c"}]
+        label, _, undetermined = _decide(
+            {"non-acne": 0.997, "papule": 0.002, "pustule": 0.001},
+            "non-acne", 0.997, counts, "three",
+        )
+        self.assertEqual(label, "undetermined")
+        self.assertTrue(undetermined)
+
+    def test_binary_mode_keeps_its_answer_even_with_many_blobs(self):
+        counts = [{"label": "acne", "name": "Kandidat bercak", "count": 24,
+                   "color": "#b23a2c"}]
+        label, _, undetermined = _decide(
+            {"non-acne": 0.997, "papule": 0.002, "pustule": 0.001},
+            "non-acne", 0.997, counts, "binary",
+        )
+        self.assertEqual(label, "non-acne")
+        self.assertFalse(undetermined)
+
     def test_confident_acne_takes_its_type_from_the_boxes(self):
         counts = cam.legend_entries([
             {"label": "pustule", "confidence": 0.8, "box": [0, 0, 4, 4]},

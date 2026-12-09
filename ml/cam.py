@@ -39,7 +39,7 @@ MARKER_LABELS = {
     "pustule": "Pustula",
     "nodule": "Nodul",
     "comedone": "Komedo",
-    "acne": "Jerawat",
+    "acne": "Kandidat bercak",
     "non-acne": "Normal",
     "undetermined": "Belum pasti",
 }

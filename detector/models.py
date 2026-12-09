@@ -121,6 +121,17 @@ class Detection(models.Model):
         }.get(self.detector, "tidak ada")
 
     @property
+    def conflicting_signals(self):
+        """Normal verdict the blob detector disagrees with (see CONFLICT_BOXES)."""
+        from ml.inference import CONFLICT_BOXES
+
+        return (
+            self.binary_label == "non-acne"
+            and self.mode == "three"
+            and self.lesion_total >= CONFLICT_BOXES
+        )
+
+    @property
     def marker_color(self):
         """Hex colour for this detection's verdict chip."""
         from ml import cam
