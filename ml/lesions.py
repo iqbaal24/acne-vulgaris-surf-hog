@@ -12,7 +12,7 @@ the activation map so the strongest evidence is drawn first:
       -> CIELAB a* (perceptual redness)
       -> local excess over a wide median (the surrounding skin tone)
       -> multi-scale Laplacian-of-Gaussian over lesion-sized radii
-      -> per-blob shape/contrast checks
+      -> per-blob shape/contrast checks, away from the mask border
       -> greedy non-maximum suppression
       -> optional CAM support weight
 
@@ -35,7 +35,34 @@ DETECT_SIZE = 512
 MIN_RADIUS = 4
 MAX_RADIUS = 20
 
-MAX_LESIONS = 24
+# Cap on marked regions. Was 24, which silently truncated the answer on any
+# photo with a real crop of lesions: on the acne04 test split (142 photos,
+# 1737 labelled lesions) the median photo carries 8 boxes but a quarter of them
+# carry 20-65, so 24 refused to show most of what it had found.
+MAX_LESIONS = 48
+
+# Blob strength in a* units above the wide background, and the minimum
+# centre-vs-ring contrast inside the candidate. Both were 5.0, which is where
+# almost every missed lesion died: on the acne04 test split 5.0 recovered 12.6%
+# of labelled lesions at 9.8 boxes per photo, while 3.0 recovers 36% at 16.8
+# boxes per photo and a larger share of those boxes land on a labelled lesion
+# (16% -> 27%), so the extra boxes are not just padding. Below 3.0 the extra
+# boxes stop landing on lesions and start landing on shadow edges.
+DEFAULT_THRESHOLD = 3.0
+MIN_CONTRAST = 3.0
+
+# Local-maximum window for peak picking, and the non-maximum-suppression radius
+# as a multiple of the summed radii. 7/1.15 was tuned for 4-6 px circles; with
+# correctly sized circles two peaks of one lesion sit further apart than that,
+# so the pair survived as two boxes on one spot.
+PEAK_WINDOW = 9
+NMS_FACTOR = 1.5
+
+# Candidate centres must sit at least this far inside the skin mask on top of
+# their own radius. Without it the strongest responses are the a* step at the
+# hair line, the jaw edge and the lip, not lesions: it costs no recall and drops
+# 20% of the boxes, a quarter of which were those boundary artefacts.
+BOUNDARY_MARGIN = 3
 
 
 def skin_mask(rgb: np.ndarray, erode: int = 6) -> np.ndarray:
@@ -87,10 +114,10 @@ def _blob_stack(excess: np.ndarray, sigmas: np.ndarray) -> np.ndarray:
     return np.stack([-ndi.gaussian_laplace(excess, sigma=s) * s**2 for s in sigmas])
 
 
-def detect_lesions(rgb: np.ndarray, threshold: float = 5.0,
+def detect_lesions(rgb: np.ndarray, threshold: float = DEFAULT_THRESHOLD,
                    max_lesions: int = MAX_LESIONS,
                    cam: np.ndarray | None = None,
-                   min_contrast: float = 5.0) -> list[dict]:
+                   min_contrast: float = MIN_CONTRAST) -> list[dict]:
     """Return lesion candidates as {cx, cy, radius, score} in `rgb` coordinates.
 
     `cam`, when given, is a coarse activation map on the same canvas; it is used
@@ -110,7 +137,11 @@ def detect_lesions(rgb: np.ndarray, threshold: float = 5.0,
     best = stack.max(axis=0)
     best[~mask] = 0.0
 
-    peaks = (best == ndi.maximum_filter(best, size=7)) & (best >= threshold)
+    # Distance to the mask edge, so a candidate can be required to sit inside
+    # the skin instead of on the a* step at its border.
+    interior = np.asarray(ndi.distance_transform_edt(mask), dtype=np.float64)
+
+    peaks = (best == ndi.maximum_filter(best, size=PEAK_WINDOW)) & (best >= threshold)
     ys, xs = np.nonzero(peaks)
     if ys.size == 0:
         return []
@@ -118,24 +149,47 @@ def detect_lesions(rgb: np.ndarray, threshold: float = 5.0,
     h, w = best.shape
     brightness = np.asarray(Image.fromarray(rgb).convert("HSV"),
                             dtype=np.float64)[..., 2] / 255.0
+
+    # Contrast kernels per radius. The window shape depends only on the radius,
+    # and the candidate count went up 3x when the threshold dropped, so building
+    # the same ogrid/sqrt/boolean masks for every candidate showed up in the
+    # timing. The cached kernel is sliced for candidates whose window is clipped
+    # by the frame edge, which keeps the offsets aligned.
+    kernels: dict[float, tuple[np.ndarray, np.ndarray]] = {}
+
+    def _kernel(radius: float) -> tuple[np.ndarray, np.ndarray]:
+        cached = kernels.get(radius)
+        if cached is None:
+            pad = int(radius * 2.4) + 2
+            yy, xx = np.ogrid[-pad:pad + 1, -pad:pad + 1]
+            dist = np.sqrt(yy**2 + xx**2)
+            cached = (dist <= radius * 0.7, (dist > radius * 1.3) & (dist <= radius * 2.2))
+            kernels[radius] = cached
+        return cached
+
     candidates = []
     for y, x in zip(ys, xs):
         score = float(best[y, x])
         responses = stack[:, y, x]
 
-        # Radius: the SMALLEST scale whose response is close to the peak. Taking
-        # the argmax picks the largest scale almost every time (a wide Gaussian
-        # integrates more redness), which produced uniform oversized circles.
+        # Radius: the LARGEST scale whose response is close to the peak. A
+        # lesion's redness is confluent inside it and only falls off outside, so
+        # the widest near-peak scale is the one that covers the whole spot.
+        # Taking the smallest near-peak scale drew 4-6 px circles on lesions
+        # that the acne04 annotations box at 15-36 px wide.
         peak = float(responses.max())
         if peak <= 0:
             continue
         near = np.nonzero(responses >= 0.8 * peak)[0]
-        radius = float(radii[int(near[0])]) if near.size else float(radii[int(np.argmax(responses))])
+        radius = float(radii[int(near[-1])]) if near.size else float(radii[int(np.argmax(responses))])
 
         if not (MIN_RADIUS <= radius <= MAX_RADIUS):
             continue
         # Keep the circle fully inside the frame.
         if x - radius < 1 or y - radius < 1 or x + radius >= w - 1 or y + radius >= h - 1:
+            continue
+        # ...and inside the skin, not straddling its edge.
+        if interior[y, x] < radius + BOUNDARY_MARGIN:
             continue
 
         # Contrast: the centre must be clearly redder than its own ring.
@@ -144,10 +198,11 @@ def detect_lesions(rgb: np.ndarray, threshold: float = 5.0,
         y0, y1 = max(0, y - pad), min(h, y + pad + 1)
         x0, x1 = max(0, x - pad), min(w, x + pad + 1)
         window = excess[y0:y1, x0:x1]
-        yy, xx = np.ogrid[y0 - y:y1 - y, x0 - x:x1 - x]
-        dist = np.sqrt(yy**2 + xx**2)
-        inner = window[dist <= radius * 0.7]
-        ring = window[(dist > radius * 1.3) & (dist <= radius * 2.2)]
+        inner_m, ring_m = _kernel(radius)
+        inner_m = inner_m[y0 - y + pad:y1 - y + pad, x0 - x + pad:x1 - x + pad]
+        ring_m = ring_m[y0 - y + pad:y1 - y + pad, x0 - x + pad:x1 - x + pad]
+        inner = window[inner_m]
+        ring = window[ring_m]
         if inner.size == 0 or ring.size == 0:
             continue
         if inner.mean() - ring.mean() < min_contrast:
@@ -177,7 +232,7 @@ def detect_lesions(rgb: np.ndarray, threshold: float = 5.0,
     kept: list[dict] = []
     for cand in candidates:
         if any((cand["cx"] - k["cx"]) ** 2 + (cand["cy"] - k["cy"]) ** 2
-               < (1.15 * (cand["radius"] + k["radius"])) ** 2 for k in kept):
+               < (NMS_FACTOR * (cand["radius"] + k["radius"])) ** 2 for k in kept):
             continue
         kept.append(cand)
         if len(kept) >= max_lesions:

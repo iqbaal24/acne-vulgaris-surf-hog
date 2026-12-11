@@ -121,6 +121,12 @@ UNDETERMINED_MARGIN = 0.50
 # split: 18 flags 2 of 44 normal photos (4.5%) while rescuing 4 of 17 acne
 # photos (23.5%) from a wrong normal verdict. Lower thresholds flag far more
 # normal photos than acne ones.
+#
+# Re-checked against the retuned detector in ml/lesions.py (which marks roughly
+# three times as many candidates): across the stored upload corpus the normal
+# photos top out at 5 boxes while the acne photos sit at a median of 14, so 18
+# still clears the normal ceiling with room to spare. Revisit this number if the
+# detector's scale changes again.
 CONFLICT_BOXES = 18
 
 # Conditional margin for naming a type once acne is confirmed: of the acne
