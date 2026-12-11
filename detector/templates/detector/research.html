@@ -175,6 +175,57 @@
   </div>
 </section>
 
+{% if scatter %}
+<section class="section">
+  <div class="section-head">
+    <h2>Sebaran akurasi &mdash; {{ scatter.points|length }} konfigurasi</h2>
+    <span class="hint">akurasi latih vs uji</span>
+  </div>
+  <div class="scatter">
+    <svg class="scatter-svg" viewBox="0 0 {{ scatter.width }} {{ scatter.height }}" role="img"
+         aria-label="Diagram sebar akurasi latih terhadap akurasi uji untuk seluruh konfigurasi. Titik jauh di kanan-bawah menandakan overfitting; titik yang naik ke atas lebih baik.">
+      {% for t in scatter.y_ticks %}
+        <line class="scatter-grid" x1="{{ scatter.left }}" y1="{{ t.y }}" x2="{{ scatter.right }}" y2="{{ t.y }}" />
+        <text class="scatter-tick" x="{{ t.x }}" y="{{ t.y }}" text-anchor="end" dominant-baseline="middle">{{ t.label }}</text>
+      {% endfor %}
+      {% for t in scatter.x_ticks %}
+        <line class="scatter-grid" x1="{{ t.x }}" y1="{{ scatter.top }}" x2="{{ t.x }}" y2="{{ scatter.bottom }}" />
+        <text class="scatter-tick" x="{{ t.x }}" y="{{ t.y }}" text-anchor="middle">{{ t.label }}</text>
+      {% endfor %}
+      <line class="scatter-axis" x1="{{ scatter.left }}" y1="{{ scatter.top }}" x2="{{ scatter.left }}" y2="{{ scatter.bottom }}" />
+      <line class="scatter-axis" x1="{{ scatter.left }}" y1="{{ scatter.bottom }}" x2="{{ scatter.right }}" y2="{{ scatter.bottom }}" />
+      <text class="scatter-title" x="{{ scatter.label_x }}" y="{{ scatter.label_y }}" text-anchor="middle">Akurasi latih (%)</text>
+      <text class="scatter-title" x="{{ scatter.title_x }}" y="{{ scatter.title_y }}" text-anchor="middle"
+            transform="rotate(-90 {{ scatter.title_x }} {{ scatter.title_y }})">Akurasi uji (%)</text>
+      {% for p in scatter.points %}
+        {% if p.marker == "circle" %}
+          <circle class="scatter-pt pt-{{ p.kernel }}{% if p.is_best %} is-best{% endif %}" cx="{{ p.cx }}" cy="{{ p.cy }}" r="4.2"><title>{{ p.label }} &mdash; latih {{ p.train|floatformat:2 }}%, uji {{ p.test|floatformat:2 }}%</title></circle>
+        {% else %}
+          <rect class="scatter-pt pt-{{ p.kernel }}{% if p.is_best %} is-best{% endif %}" x="{{ p.sx }}" y="{{ p.sy }}" width="8" height="8"><title>{{ p.label }} &mdash; latih {{ p.train|floatformat:2 }}%, uji {{ p.test|floatformat:2 }}%</title></rect>
+        {% endif %}
+      {% endfor %}
+      {% if scatter.best %}
+        <circle class="scatter-best-ring" cx="{{ scatter.best.cx }}" cy="{{ scatter.best.cy }}" r="9.5" />
+        <text class="scatter-best-label" x="{{ scatter.best.label_x }}" y="{{ scatter.best.label_y }}" text-anchor="end">Terbaik {{ scatter.best.test|floatformat:2 }}%</text>
+      {% endif %}
+    </svg>
+    <div class="scatter-legend">
+      <span><i class="scatter-swatch sw-linear"></i>Linear</span>
+      <span><i class="scatter-swatch sw-polynomial"></i>Polynomial</span>
+      <span><i class="scatter-swatch sw-rbf"></i>RBF</span>
+      <span><i class="scatter-swatch shape-circle"></i>Fitur jurnal</span>
+      <span><i class="scatter-swatch shape-square"></i>Fitur + warna</span>
+    </div>
+  </div>
+  <p class="small muted" style="margin-top: 12px;">
+    Setiap titik mewakili satu kombinasi interpolasi, cellsize, dan kernel. Sumbu
+    horizontal adalah akurasi data latih, vertikal akurasi data uji. Titik jauh di
+    kanan tetapi rendah berarti model menghafal data latih (overfitting); titik yang
+    naik ke kiri-atas menandakan generalisasi lebih baik.
+  </p>
+</section>
+{% endif %}
+
 {% if best %}
 <section class="section">
   <div class="section-head">
@@ -190,6 +241,36 @@
     <div><dt>Cross-validation (5 fold)</dt><dd>{{ best.cv_mean|floatformat:2 }}<small>% &plusmn; {{ best.cv_std|floatformat:2 }}</small></dd></div>
     <div><dt>Dimensi fitur</dt><dd>{{ best.features }}</dd></div>
   </dl>
+
+  {% if cv_strip %}
+  <h3 style="margin: 32px 0 12px;">Stabilitas cross-validation (5 fold)</h3>
+  <div class="scatter">
+    <svg class="scatter-svg" viewBox="0 0 {{ cv_strip.width }} {{ cv_strip.height }}" role="img"
+         aria-label="Diagram sebar akurasi tiap fold cross-validation, dengan garis rata-rata dan pita simpangan baku.">
+      {% if cv_strip.band %}
+        <rect class="cv-band" x="{{ cv_strip.band.x }}" y="{{ cv_strip.band.y }}" width="{{ cv_strip.band.w }}" height="{{ cv_strip.band.h }}" />
+      {% endif %}
+      <line class="scatter-axis" x1="{{ cv_strip.left }}" y1="{{ cv_strip.axis_y }}" x2="{{ cv_strip.right }}" y2="{{ cv_strip.axis_y }}" />
+      {% for t in cv_strip.ticks %}
+        <line class="scatter-grid" x1="{{ t.x }}" y1="{{ t.y1 }}" x2="{{ t.x }}" y2="{{ t.y2 }}" />
+        <text class="scatter-tick" x="{{ t.x }}" y="{{ t.label_y }}" text-anchor="middle">{{ t.label }}</text>
+      {% endfor %}
+      {% if cv_strip.mean_line %}
+        <line class="cv-mean" x1="{{ cv_strip.mean_line.x }}" y1="{{ cv_strip.mean_line.y1 }}" x2="{{ cv_strip.mean_line.x }}" y2="{{ cv_strip.mean_line.y2 }}" />
+        <text class="cv-mean-label" x="{{ cv_strip.mean_line.x }}" y="{{ cv_strip.mean_line.label_y }}" text-anchor="middle">&mu; {{ best.cv_mean|floatformat:2 }}%</text>
+      {% endif %}
+      {% for p in cv_strip.points %}
+        <circle class="cv-dot" cx="{{ p.x }}" cy="{{ p.y }}" r="5"><title>Fold {{ p.fold }}: {{ p.value|floatformat:2 }}%</title></circle>
+      {% endfor %}
+      <text class="scatter-title" x="{{ cv_strip.label_x }}" y="{{ cv_strip.label_y }}" text-anchor="middle">Akurasi tiap fold (%)</text>
+    </svg>
+  </div>
+  <p class="small muted" style="margin-top: 12px;">
+    Lima titik adalah akurasi tiap fold; garis putus-putus rata-rata, pita berarti rentang
+    &plusmn; simpangan baku ({{ best.cv_mean|floatformat:2 }}% &plusmn; {{ best.cv_std|floatformat:2 }}%).
+    Sebaran yang sempit menandakan model stabil antar partisi data.
+  </p>
+  {% endif %}
 
   <h3 style="margin: 32px 0 12px;">Confusion matrix data uji</h3>
   <div class="table-wrap">
