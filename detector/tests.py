@@ -132,6 +132,23 @@ class UploadFlowTests(TestCase):
         self.assertContains(response, "Hasil penelitian")
         self.assertContains(response, "AcneVision")
 
+    def test_accuracy_scatter_marks_only_the_winning_configuration(self):
+        grid_path = Path(settings.ML_RESULTS_DIR) / "grid.json"
+        if not grid_path.is_file():
+            self.skipTest("grid.json not present in this checkout")
+        from .views import _build_scatter
+
+        grid = json.loads(grid_path.read_text(encoding="utf-8"))
+        scatter = _build_scatter(grid)
+        self.assertIsNotNone(scatter)
+        marked = [point for point in scatter["points"] if point["is_best"]]
+        # The journal and extension runs share interpolation/cellsize/kernel, so
+        # a key without the feature set matched two points and ringed the wrong
+        # one: the page showed "Terbaik 67.21%" above a card claiming 86.89%.
+        self.assertEqual(len(marked), 1)
+        self.assertAlmostEqual(marked[0]["test"], grid["best"]["test_accuracy"], places=2)
+        self.assertAlmostEqual(scatter["best"]["test"], grid["best"]["test_accuracy"], places=2)
+
     def test_about_page_renders(self):
         response = self.client.get(reverse("detector:about"))
         self.assertEqual(response.status_code, 200)

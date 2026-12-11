@@ -44,7 +44,7 @@ citra RGB (unggah berkas / kamera langsung + crop area kulit)
    - Daftar 50 pemindaian terakhir beserta ringkasan statistik, tombol lihat detail, hapus per item, dan hapus semua.
 5. **Penelitian (`/penelitian/`):**
    - Menampilkan statistik dataset, tabel evaluasi 72 kombinasi parameter (`grid.json`), metrik model terbaik (`best.json`), *confusion matrix*, dan uji *similarity* CLAHE (`similarity.json`).
-   - Dua grafik dirender sebagai SVG langsung dari `grid.json`/`best.json` (tanpa JavaScript charting): sebaran akurasi latih vs uji seluruh konfigurasi, dan sebar akurasi tiap fold *cross-validation*. Gambar untuk laporan (kurva akurasi terhadap ukuran sel HOG dll.) dibuat terpisah oleh `ml_training/make_figures.py` ke `docs/figures/`.
+   - Satu grafik dirender sebagai SVG langsung dari `grid.json` (tanpa JavaScript charting): sebaran akurasi latih vs uji seluruh 72 konfigurasi. Angka cross-validation tetap tampil sebagai metrik, dan gambar lengkap untuk laporan dibuat terpisah oleh `ml_training/make_figures.py` ke `docs/figures/`.
 6. **Tentang (`/tentang/`):**
    - Latar belakang, cara kerja pipeline klasik, penjelasan tiga kelas, dan rujukan jurnal.
 

@@ -1968,31 +1968,3 @@ main.has-hero {
 .scatter-swatch.sw-rbf { background: #4f46e5; }
 .scatter-swatch.shape-circle { background: var(--muted); border-radius: 50%; }
 .scatter-swatch.shape-square { background: var(--muted); border-radius: 2px; }
-
-/* ---------- Research: 5-fold CV strip plot ---------- */
-
-.cv-band {
-  fill: var(--primary-soft);
-  stroke: var(--primary-border);
-  stroke-width: 1;
-}
-
-.cv-mean {
-  stroke: var(--ink);
-  stroke-width: 1.5;
-  stroke-dasharray: 4 3;
-}
-
-.cv-mean-label {
-  fill: var(--ink);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.cv-dot {
-  fill: var(--primary);
-  stroke: var(--surface);
-  stroke-width: 1.5;
-}
