@@ -175,6 +175,66 @@
   </div>
 </section>
 
+{% if accuracy_lines %}
+<section class="section">
+  <div class="section-head">
+    <h2>Kurva akurasi terhadap ukuran sel HOG</h2>
+    <span class="hint">akurasi uji rata-rata &middot; per kernel SVM</span>
+  </div>
+  <div class="scatter">
+    <div class="line-panels">
+      {% for panel in accuracy_lines %}
+        <div class="line-panel">
+          <h3 class="line-panel-title">{{ panel.title }}</h3>
+          <svg class="scatter-svg" viewBox="0 0 {{ panel.width }} {{ panel.height }}" role="img"
+               aria-label="Garis akurasi uji rata-rata terhadap ukuran sel HOG untuk kernel linear, polynomial, dan RBF. Setiap titik merata-ratakan tiga filter interpolasi.">
+            {% for t in panel.y_ticks %}
+              <line class="scatter-grid" x1="{{ panel.left }}" y1="{{ t.y }}" x2="{{ panel.right }}" y2="{{ t.y }}" />
+              <text class="scatter-tick" x="{{ t.x }}" y="{{ t.y }}" text-anchor="end" dominant-baseline="middle">{{ t.label }}</text>
+            {% endfor %}
+            {% for t in panel.x_ticks %}
+              <line class="scatter-grid" x1="{{ t.x }}" y1="{{ panel.top }}" x2="{{ t.x }}" y2="{{ panel.bottom }}" />
+              <text class="scatter-tick" x="{{ t.x }}" y="{{ t.y }}" text-anchor="middle">{{ t.label }}</text>
+            {% endfor %}
+            <line class="scatter-axis" x1="{{ panel.left }}" y1="{{ panel.top }}" x2="{{ panel.left }}" y2="{{ panel.bottom }}" />
+            <line class="scatter-axis" x1="{{ panel.left }}" y1="{{ panel.bottom }}" x2="{{ panel.right }}" y2="{{ panel.bottom }}" />
+            <text class="scatter-title" x="{{ panel.x_label_x }}" y="{{ panel.x_label_y }}" text-anchor="middle">Ukuran sel HOG (piksel)</text>
+            <text class="scatter-title" x="{{ panel.y_label_x }}" y="{{ panel.y_label_y }}" text-anchor="middle"
+                  transform="rotate(-90 {{ panel.y_label_x }} {{ panel.y_label_y }})">Akurasi uji (%)</text>
+            {% for line in panel.series %}
+              <path class="line-series line-{{ line.kernel }}" d="{{ line.path }}" />
+            {% endfor %}
+            {% for line in panel.series %}
+              {% for p in line.points %}
+                <circle class="line-dot line-{{ line.kernel }}" cx="{{ p.cx }}" cy="{{ p.cy }}" r="4"><title>{{ p.label }} &mdash; rata-rata {{ p.mean|floatformat:2 }}% ({{ p.lo|floatformat:2 }}&ndash;{{ p.hi|floatformat:2 }}%)</title></circle>
+              {% endfor %}
+            {% endfor %}
+            {% if panel.best %}
+              <circle class="line-best-ring" cx="{{ panel.best.cx }}" cy="{{ panel.best.cy }}" r="9" />
+              <text class="line-best-label" x="{{ panel.best.label_x }}" y="{{ panel.best.label_y }}" text-anchor="{{ panel.best.anchor }}">{{ panel.best.label }}</text>
+            {% endif %}
+          </svg>
+        </div>
+      {% endfor %}
+    </div>
+    <div class="scatter-legend legend-center">
+      <span><i class="line-swatch line-linear"></i>Linear</span>
+      <span><i class="line-swatch line-polynomial"></i>Polynomial</span>
+      <span><i class="line-swatch line-rbf"></i>RBF</span>
+    </div>
+  </div>
+  <p class="small muted" style="margin-top: 12px;">
+    Tiap titik adalah rata-rata akurasi uji dari tiga filter interpolasi (bicubic,
+    bilinear, Lanczos3) pada cellsize dan kernel tersebut; rentang antar-interpolasi
+    ada di tooltip tiap titik. Ukuran sel makin besar berarti fitur HOG makin kasar dan
+    dimensinya makin kecil. Panel fitur jurnal turun setelah 4&times;4 &mdash; pola
+    tekstur halus yang membedakan papula dan pustula hilang saat sel diperbesar &mdash;
+    sedangkan panel fitur + warna justru memuncak di sel yang lebih besar, karena
+    informasi warnanya tidak bergantung pada resolusi tekstur.
+  </p>
+</section>
+{% endif %}
+
 {% if scatter %}
 <section class="section">
   <div class="section-head">
@@ -241,6 +301,36 @@
     <div><dt>Cross-validation (5 fold)</dt><dd>{{ best.cv_mean|floatformat:2 }}<small>% &plusmn; {{ best.cv_std|floatformat:2 }}</small></dd></div>
     <div><dt>Dimensi fitur</dt><dd>{{ best.features }}</dd></div>
   </dl>
+
+  {% if cv_strip %}
+  <h3 style="margin: 32px 0 12px;">Stabilitas cross-validation (5 fold)</h3>
+  <div class="scatter">
+    <svg class="scatter-svg" viewBox="0 0 {{ cv_strip.width }} {{ cv_strip.height }}" role="img"
+         aria-label="Diagram sebar akurasi tiap fold cross-validation, dengan garis rata-rata dan pita simpangan baku.">
+      {% if cv_strip.band %}
+        <rect class="cv-band" x="{{ cv_strip.band.x }}" y="{{ cv_strip.band.y }}" width="{{ cv_strip.band.w }}" height="{{ cv_strip.band.h }}" />
+      {% endif %}
+      <line class="scatter-axis" x1="{{ cv_strip.left }}" y1="{{ cv_strip.axis_y }}" x2="{{ cv_strip.right }}" y2="{{ cv_strip.axis_y }}" />
+      {% for t in cv_strip.ticks %}
+        <line class="scatter-grid" x1="{{ t.x }}" y1="{{ t.y1 }}" x2="{{ t.x }}" y2="{{ t.y2 }}" />
+        <text class="scatter-tick" x="{{ t.x }}" y="{{ t.label_y }}" text-anchor="middle">{{ t.label }}</text>
+      {% endfor %}
+      {% if cv_strip.mean_line %}
+        <line class="cv-mean" x1="{{ cv_strip.mean_line.x }}" y1="{{ cv_strip.mean_line.y1 }}" x2="{{ cv_strip.mean_line.x }}" y2="{{ cv_strip.mean_line.y2 }}" />
+        <text class="cv-mean-label" x="{{ cv_strip.mean_line.x }}" y="{{ cv_strip.mean_line.label_y }}" text-anchor="middle">&mu; {{ best.cv_mean|floatformat:2 }}%</text>
+      {% endif %}
+      {% for p in cv_strip.points %}
+        <circle class="cv-dot" cx="{{ p.x }}" cy="{{ p.y }}" r="5"><title>Fold {{ p.fold }}: {{ p.value|floatformat:2 }}%</title></circle>
+      {% endfor %}
+      <text class="scatter-title" x="{{ cv_strip.label_x }}" y="{{ cv_strip.label_y }}" text-anchor="middle">Akurasi tiap fold (%)</text>
+    </svg>
+  </div>
+  <p class="small muted" style="margin-top: 12px;">
+    Lima titik adalah akurasi tiap fold; garis putus-putus rata-rata, pita berarti rentang
+    &plusmn; simpangan baku ({{ best.cv_mean|floatformat:2 }}% &plusmn; {{ best.cv_std|floatformat:2 }}%).
+    Sebaran yang sempit menandakan model stabil antar partisi data.
+  </p>
+  {% endif %}
 
   <h3 style="margin: 32px 0 12px;">Confusion matrix data uji</h3>
   <div class="table-wrap">

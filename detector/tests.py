@@ -132,6 +132,64 @@ class UploadFlowTests(TestCase):
         self.assertContains(response, "Hasil penelitian")
         self.assertContains(response, "AcneVision")
 
+    def test_research_page_draws_one_line_per_kernel_and_feature_set(self):
+        grid_path = Path(settings.ML_RESULTS_DIR) / "grid.json"
+        if not grid_path.is_file():
+            self.skipTest("grid.json not present in this checkout")
+        grid = json.loads(grid_path.read_text(encoding="utf-8"))
+        feature_sets = {row["feature_set"] for row in grid["configs"]}
+        kernels = {row["kernel"] for row in grid["configs"]}
+
+        response = self.client.get(reverse("detector:research"))
+        self.assertContains(response, "Kurva akurasi terhadap ukuran sel HOG")
+        # One polyline per (feature set, kernel): 6 with the shipped grid.
+        self.assertContains(
+            response, 'class="line-series', count=len(feature_sets) * len(kernels)
+        )
+        # Every point is a hover target, so nothing is ink-only.
+        self.assertContains(
+            response, 'class="line-dot', count=len(feature_sets) * len(kernels) * 4
+        )
+
+    def test_research_line_chart_panels_share_one_axis(self):
+        grid_path = Path(settings.ML_RESULTS_DIR) / "grid.json"
+        if not grid_path.is_file():
+            self.skipTest("grid.json not present in this checkout")
+        from .views import _build_accuracy_lines
+
+        grid = json.loads(grid_path.read_text(encoding="utf-8"))
+        panels = _build_accuracy_lines(grid)
+        self.assertEqual(len(panels), 2)
+        # Side-by-side panels are only comparable on an identical scale.
+        self.assertEqual(panels[0]["y_ticks"], panels[1]["y_ticks"])
+        low = float(panels[0]["y_ticks"][0]["label"])
+        high = float(panels[0]["y_ticks"][-1]["label"])
+        for panel in panels:
+            for line in panel["series"]:
+                self.assertEqual(len(line["points"]), 4)
+                for point in line["points"]:
+                    # Every mean sits inside the axis, never on or past a tick.
+                    self.assertGreater(point["mean"], low)
+                    self.assertLess(point["mean"], high)
+                # y grows downwards, so the best score must be drawn highest.
+                by_y = sorted(zip([p["cy"] for p in line["points"]],
+                                  [p["mean"] for p in line["points"]]))
+                self.assertEqual(
+                    [mean for _, mean in by_y],
+                    sorted([p["mean"] for p in line["points"]], reverse=True),
+                )
+
+    def test_accuracy_line_chart_needs_two_cell_sizes(self):
+        from .views import _build_accuracy_lines
+
+        single = {
+            "configs": [
+                {"feature_set": "journal", "kernel": "rbf", "cellsize": 8, "test_accuracy": 70.0},
+            ]
+        }
+        self.assertEqual(_build_accuracy_lines(single), [])
+        self.assertEqual(_build_accuracy_lines(None), [])
+
     def test_accuracy_scatter_marks_only_the_winning_configuration(self):
         grid_path = Path(settings.ML_RESULTS_DIR) / "grid.json"
         if not grid_path.is_file():
