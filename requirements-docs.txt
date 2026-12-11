@@ -1,0 +1,9 @@
+# Documentation-only dependencies.
+#
+# The web app never imports these: charts on the pages are inline SVG built from
+# the result JSON, so the deploy image stays small and CPU-only. Install this
+# file only when you need to regenerate the printed figures in docs/figures/:
+#
+#     pip install -r requirements-docs.txt
+#     python ml_training/make_figures.py
+matplotlib>=3.8

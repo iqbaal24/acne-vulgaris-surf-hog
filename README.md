@@ -44,6 +44,7 @@ citra RGB (unggah berkas / kamera langsung + crop area kulit)
    - Daftar 50 pemindaian terakhir beserta ringkasan statistik, tombol lihat detail, hapus per item, dan hapus semua.
 5. **Penelitian (`/penelitian/`):**
    - Menampilkan statistik dataset, tabel evaluasi 72 kombinasi parameter (`grid.json`), metrik model terbaik (`best.json`), *confusion matrix*, dan uji *similarity* CLAHE (`similarity.json`).
+   - Dua grafik dirender sebagai SVG langsung dari `grid.json`/`best.json` (tanpa JavaScript charting): sebaran akurasi latih vs uji seluruh konfigurasi, dan sebar akurasi tiap fold *cross-validation*. Gambar untuk laporan (kurva akurasi terhadap ukuran sel HOG dll.) dibuat terpisah oleh `ml_training/make_figures.py` ke `docs/figures/`.
 6. **Tentang (`/tentang/`):**
    - Latar belakang, cara kerja pipeline klasik, penjelasan tiga kelas, dan rujukan jurnal.
 
@@ -67,7 +68,11 @@ ml_training/
   build_features.py     ekstraksi fitur paralel untuk seluruh dataset
   train_svm.py          grid search 72 konfigurasi + simpan model terbaik
   evaluate_similarity.py  similarity fitur terhadap transformasi CLAHE
+  make_figures.py       gambar statistik untuk laporan (matplotlib) -> docs/figures/
   results/              best.json, grid.json, similarity.json
+docs/
+  README.md             daftar gambar laporan + keterangan gambar (caption)
+  figures/              PNG 150 dpi, dibangkitkan oleh ml_training/make_figures.py
 static/css/app.css      desain Clean Clinical Modern
 templates/base.html     layout utama & navigasi
 ```
@@ -150,7 +155,7 @@ dengan pipeline ekstensi ini, jadi angka `best.json` dan tabel grid konsisten.
 .venv\Scripts\python.exe manage.py test
 ```
 
-Dua puluh lima unit test memverifikasi alur unggah, validasi berkas, halaman hasil, riwayat (termasuk hapus item & hapus semua), halaman penelitian, halaman tentang, kontrak ekstraksi fitur SURF/HOG, aturan penamaan kelas, dan penanganan kegagalan inferensi.
+Tiga puluh satu unit test memverifikasi alur unggah, validasi berkas, halaman hasil, riwayat (termasuk hapus item & hapus semua), halaman penelitian, halaman tentang, kontrak ekstraksi fitur SURF/HOG, aturan penamaan kelas, dan penanganan kegagalan inferensi.
 
 ---
 
