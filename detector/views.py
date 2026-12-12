@@ -425,83 +425,6 @@ def _build_accuracy_lines(grid, width=680, height=300):
     return panels
 
 
-def _build_cv_strip(best, width=680, height=126):
-    """Geometry for the per-fold CV strip plot, rendered as inline SVG.
-
-    Five folds drawn on a single axis plus a mean line and a mean +/- std band:
-    it shows how stable the score really is instead of one average number.
-    """
-    if not best:
-        return None
-    folds = best.get("cv_folds") or []
-    if isinstance(folds, str):
-        folds = folds.split()
-    try:
-        folds = [float(value) for value in folds]
-    except (TypeError, ValueError):
-        return None
-    if not folds:
-        return None
-
-    mean = best.get("cv_mean")
-    std = best.get("cv_std") or 0.0
-
-    lo, hi = min(folds), max(folds)
-    axis_min = math.floor(lo - 1)
-    axis_max = math.ceil(hi + 1)
-    if axis_max - axis_min < 4:
-        axis_max = axis_min + 4
-
-    left, right = 48, 20
-    plot_w = width - left - right
-    axis_y = height - 40
-
-    def px(value):
-        return round(left + (value - axis_min) / (axis_max - axis_min) * plot_w, 1)
-
-    ticks = [
-        {"x": px(value), "y1": axis_y, "y2": axis_y + 6, "label_y": axis_y + 20, "label": str(value)}
-        for value in range(axis_min, axis_max + 1)
-    ]
-
-    offsets = (0, -8, 8, -8, 8)
-    points = [
-        {
-            "x": px(value),
-            "y": round(axis_y - 26 + offsets[index % len(offsets)], 1),
-            "fold": index + 1,
-            "value": round(value, 2),
-        }
-        for index, value in enumerate(folds)
-    ]
-
-    band = None
-    mean_line = None
-    if mean is not None:
-        mean = float(mean)
-        band = {
-            "x": px(mean - std),
-            "y": axis_y - 44,
-            "w": round(px(mean + std) - px(mean - std), 1),
-            "h": 36,
-        }
-        mean_line = {"x": px(mean), "y1": axis_y - 46, "y2": axis_y + 6, "label_y": axis_y - 52}
-
-    return {
-        "width": width,
-        "height": height,
-        "left": left,
-        "right": width - right,
-        "axis_y": axis_y,
-        "label_x": round(left + plot_w / 2, 1),
-        "label_y": height - 8,
-        "ticks": ticks,
-        "points": points,
-        "band": band,
-        "mean_line": mean_line,
-    }
-
-
 def about(request):
     """Product page: what AcneVision does, the method, and the reference journal."""
     best = _load_json("best.json") or {}
@@ -609,7 +532,6 @@ def research(request):
             "table_extension": pivot("extension"),
             "scatter": _build_scatter(grid),
             "accuracy_lines": _build_accuracy_lines(grid),
-            "cv_strip": _build_cv_strip(best),
             "matrix": matrix,
             "per_class": per_class,
             "dataset_stats": dataset_stats,

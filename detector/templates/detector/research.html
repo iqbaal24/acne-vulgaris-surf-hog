@@ -302,36 +302,6 @@
     <div><dt>Dimensi fitur</dt><dd>{{ best.features }}</dd></div>
   </dl>
 
-  {% if cv_strip %}
-  <h3 style="margin: 32px 0 12px;">Stabilitas cross-validation (5 fold)</h3>
-  <div class="scatter">
-    <svg class="scatter-svg" viewBox="0 0 {{ cv_strip.width }} {{ cv_strip.height }}" role="img"
-         aria-label="Diagram sebar akurasi tiap fold cross-validation, dengan garis rata-rata dan pita simpangan baku.">
-      {% if cv_strip.band %}
-        <rect class="cv-band" x="{{ cv_strip.band.x }}" y="{{ cv_strip.band.y }}" width="{{ cv_strip.band.w }}" height="{{ cv_strip.band.h }}" />
-      {% endif %}
-      <line class="scatter-axis" x1="{{ cv_strip.left }}" y1="{{ cv_strip.axis_y }}" x2="{{ cv_strip.right }}" y2="{{ cv_strip.axis_y }}" />
-      {% for t in cv_strip.ticks %}
-        <line class="scatter-grid" x1="{{ t.x }}" y1="{{ t.y1 }}" x2="{{ t.x }}" y2="{{ t.y2 }}" />
-        <text class="scatter-tick" x="{{ t.x }}" y="{{ t.label_y }}" text-anchor="middle">{{ t.label }}</text>
-      {% endfor %}
-      {% if cv_strip.mean_line %}
-        <line class="cv-mean" x1="{{ cv_strip.mean_line.x }}" y1="{{ cv_strip.mean_line.y1 }}" x2="{{ cv_strip.mean_line.x }}" y2="{{ cv_strip.mean_line.y2 }}" />
-        <text class="cv-mean-label" x="{{ cv_strip.mean_line.x }}" y="{{ cv_strip.mean_line.label_y }}" text-anchor="middle">&mu; {{ best.cv_mean|floatformat:2 }}%</text>
-      {% endif %}
-      {% for p in cv_strip.points %}
-        <circle class="cv-dot" cx="{{ p.x }}" cy="{{ p.y }}" r="5"><title>Fold {{ p.fold }}: {{ p.value|floatformat:2 }}%</title></circle>
-      {% endfor %}
-      <text class="scatter-title" x="{{ cv_strip.label_x }}" y="{{ cv_strip.label_y }}" text-anchor="middle">Akurasi tiap fold (%)</text>
-    </svg>
-  </div>
-  <p class="small muted" style="margin-top: 12px;">
-    Lima titik adalah akurasi tiap fold; garis putus-putus rata-rata, pita berarti rentang
-    &plusmn; simpangan baku ({{ best.cv_mean|floatformat:2 }}% &plusmn; {{ best.cv_std|floatformat:2 }}%).
-    Sebaran yang sempit menandakan model stabil antar partisi data.
-  </p>
-  {% endif %}
-
   <h3 style="margin: 32px 0 12px;">Confusion matrix data uji</h3>
   <div class="table-wrap">
     <table class="matrix">
